@@ -1,0 +1,5 @@
+{
+  "imports": {
+    "@cf-wasm/photon/others": "npm:@cf-wasm/photon@0.4.0/others"
+  }
+}

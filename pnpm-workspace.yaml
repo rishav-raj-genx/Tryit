@@ -1,0 +1,10 @@
+packages: []
+engineStrict: true
+strictPeerDependencies: true
+saveExact: true
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExclude:
+  - '@types/react@19.3.4'
+  - vite@8.4.3
+patchedDependencies:
+  '@supabase/auth-js@2.120.0': patches/@supabase__auth-js@2.120.0.patch

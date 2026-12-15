@@ -1,0 +1,188 @@
+import { test, expect, type Page } from './fixtures';
+import { project, setupProjects } from './projects-fixture';
+import AxeBuilder from '@axe-core/playwright';
+async function fillProject(page: Page, title = 'Local draft'): Promise<void> {
+  await page.getByLabel('Title', { exact: true }).fill(title);
+  await page.getByLabel('Tagline', { exact: true }).fill('A useful synthetic demo');
+  await page.getByLabel('Description', { exact: true }).fill('Plain text <script>window.fixtureXss=true</script>');
+  await page.getByLabel('Tech tags', { exact: true }).fill('TS, css');
+  await page.getByLabel('Live HTTPS URL', { exact: true }).fill('https://demo.example.com/local');
+  await page.getByLabel('GitHub repository URL', { exact: true }).fill('https://github.com/fixture/local');
+}
+async function save(page: Page): Promise<void> { await page.getByRole('button', { name: 'Save draft', exact: true }).click(); await expect(page.getByRole('status').filter({ hasText: 'Draft saved.' })).toBeVisible(); }
+test('private draft, inline validation, shared preview, lost response recovery and fixture publication', async ({ page, context }) => {
+  const fixture = await setupProjects(context);
+  await page.goto('/submit');
+  await page.getByRole('link', { name: 'New project', exact: true }).click();
+  expect(fixture.rows.size).toBe(0);
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveAttribute('aria-invalid', 'true');
+  expect(fixture.rows.size).toBe(0);
+  await fillProject(page);
+  await page.getByRole('link', { name: '← Saved projects', exact: true }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep editing', exact: true }).click();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Local draft');
+  fixture.lostReply = true;
+  await page.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Retry last request' })).toBeVisible();
+  expect(fixture.rows.size).toBe(1);
+  await page.getByRole('button', { name: 'Retry last request' }).click();
+  await expect(page.getByText('Draft saved.', { exact: true })).toBeVisible();
+  expect(fixture.rows.size).toBe(1);
+  await page.getByRole('button', { name: 'Preview', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Private preview' }).getByRole('heading', { name: 'Local draft' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Private preview' }).getByText('Plain text <script>window.fixtureXss=true</script>', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => 'fixtureXss' in window)).toBe(false);
+  await page.getByRole('button', { name: 'Publish project', exact: true }).click();
+  await expect(page.getByText('Confirm that you have the right to share this work.', { exact: true })).toBeVisible();
+  await page.getByRole('checkbox').check();
+  await page.getByRole('button', { name: 'Publish project', exact: true }).click();
+  await expect(page.getByText(/Repository verification is unavailable/)).toBeVisible();
+  expect([...fixture.rows.values()][0]?.state).toBe('draft');
+  fixture.verifier = true;
+  await page.getByRole('button', { name: 'Publish project', exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/[a-f0-9-]+$/);
+  await expect(page.getByRole('heading', { name: 'Local draft', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: /Try live/ })).toHaveAttribute('href', 'https://demo.example.com/local');
+  await page.getByRole('link', { name: 'Edit project', exact: true }).click();
+  await page.getByLabel('Title', { exact: true }).fill('Unsaved after return');
+  await page.getByRole('link', { name: '← Saved projects', exact: true }).click();
+  await page.getByRole('button', { name: 'Leave without saving', exact: true }).click();
+  await page.getByRole('link', { name: 'Local draft', exact: true }).click();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Local draft');
+});
+test('recent keyset pages, server filters, detail back scroll, focus and hidden refresh', async ({ page, context }) => {
+  const fixture = await setupProjects(context, false);
+  for (let n = 1; n <= 23; n += 1) {
+    const row = project(n);
+    fixture.rows.set(row.projectId, row);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?q=Project&tag=ts');
+  await expect(page.locator('.project-card')).toHaveCount(10);
+  await expect(page.locator('.project-card h3').first()).toHaveText('Project 23');
+  await page.getByRole('button', { name: 'Load more projects', exact: true }).click();
+  await expect(page.locator('.project-card')).toHaveCount(20);
+  const latest = { ...project(24), firstPublishedAt: '2026-12-15T04:00:00.123456Z' };
+  fixture.rows.set(latest.projectId, latest);
+  const title = page.getByRole('link', { name: 'Project 08', exact: true });
+  await title.scrollIntoViewIfNeeded();
+  const scroll = await page.evaluate(() => window.scrollY);
+  await title.click();
+  await expect(page.getByRole('heading', { name: 'Project 08', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View on GitHub' })).toHaveAttribute('rel', 'noopener noreferrer');
+  await page.getByRole('link', { name: '← Back to projects' }).click();
+  await expect(page).toHaveURL('/?q=Project&tag=ts');
+  await expect(page.locator('.project-card')).toHaveCount(20);
+  await expect(page.getByRole('link', { name: 'Project 24', exact: true })).toHaveCount(0);
+  await expect(title).toBeFocused();
+  await expect.poll(async () => Math.abs(await page.evaluate(() => window.scrollY) - scroll)).toBeLessThan(5);
+  expect(fixture.searches.some(input => input.q === 'Project' && input.tag === 'ts' && input.cursor !== null && input.snapshot !== null)).toBe(true);
+  const row = fixture.rows.get(project(8).projectId);
+  if (!row)
+    throw new Error('Missing fixture.');
+  fixture.rows.set(row.projectId, { ...row, visibility: 'hidden' });
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(title).toHaveCount(0);
+  await page.goto(`/p/${row.projectId}`);
+  await expect(page.getByRole('heading', { name: 'Project unavailable', exact: true })).toBeVisible();
+  await page.goto('/');
+  await page.getByLabel('Project name', { exact: true }).fill('Project 03');
+  await page.getByLabel('Tech tag', { exact: true }).fill('ts');
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.locator('.project-card')).toHaveCount(1);
+  await expect(page.getByRole('link', { name: 'Project 03', exact: true })).toBeVisible();
+});
+test('upload progress, failed retry, checked image preview and removal', async ({ page, context }) => {
+  const fixture = await setupProjects(context);
+  await page.goto('/submit?new=1');
+  await fillProject(page);
+  await save(page);
+  await page.getByLabel('Screenshot file', { exact: true }).setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from('synthetic image input') });
+  await page.getByLabel('Screenshot alt text', { exact: true }).fill('Synthetic first screenshot');
+  let release: () => void = () => { throw new Error('Upload wait not initialized.'); };
+  fixture.uploadWait = new Promise<void>(resolve => { release = resolve; });
+  fixture.uploadFailure = true;
+  await page.getByRole('button', { name: 'Upload screenshot', exact: true }).click();
+  await expect(page.getByRole('progressbar', { name: 'Screenshot upload' })).toBeVisible();
+  release();
+  await expect(page.getByRole('button', { name: 'Retry screenshot', exact: true })).toBeVisible();
+  fixture.uploadWait = null;
+  await page.getByRole('button', { name: 'Retry screenshot', exact: true }).click();
+  await expect(page.getByText('Screenshot saved.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Synthetic first screenshot', exact: true })).toBeVisible();
+  expect(fixture.uploadCalls).toBe(2);
+  await page.getByRole('button', { name: 'Remove screenshot', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Synthetic first screenshot', exact: true })).toHaveCount(0);
+});
+test('stale owner edit keeps fields while a hide rejects writes; withdrawal clears public surfaces', async ({ page, context }) => {
+  const fixture = await setupProjects(context);
+  const row = project(1);
+  fixture.rows.set(row.projectId, row);
+  await page.goto(`/p/${row.projectId}/edit`);
+  await page.getByLabel('Title', { exact: true }).fill('My competing edit');
+  fixture.rows.set(row.projectId, { ...row, revision: 2, title: 'Saved elsewhere' });
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText(/A newer saved version exists/)).toBeVisible();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('My competing edit');
+  await page.getByRole('button', { name: 'Check saved version', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Saved version · revision 2' })).toBeVisible();
+  await page.getByRole('button', { name: 'Keep my fields with current revision' }).click();
+  fixture.rows.set(row.projectId, { ...row, revision: 3, visibility: 'hidden' });
+  await page.getByRole('button', { name: 'Save changes', exact: true }).click();
+  await expect(page.getByText(/This action is unavailable/)).toBeVisible();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('My competing edit');
+  await page.getByRole('link', { name: '← Saved projects', exact: true }).click();
+  await page.getByRole('button', { name: 'Leave without saving' }).click();
+  fixture.rows.set(row.projectId, { ...row, revision: 4 });
+  await page.goto(`/p/${row.projectId}/edit`);
+  await page.getByRole('button', { name: 'Withdraw listing', exact: true }).click();
+  await page.getByRole('button', { name: 'Confirm withdrawal', exact: true }).click();
+  await expect(page).toHaveURL('/submit');
+  expect(fixture.rows.get(row.projectId)?.state).toBe('withdrawn');
+  await page.goto('/');
+  await expect(page.locator('.project-card')).toHaveCount(0);
+  await page.goto(`/p/${row.projectId}`);
+  await expect(page.getByRole('heading', { name: 'Project unavailable' })).toBeVisible();
+});
+test('mobile and wide publication and detail remain accessible; blocked accounts have no editor', async ({ page, context }) => {
+  const fixture = await setupProjects(context);
+  const row = project(1);
+  fixture.rows.set(row.projectId, row);
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/submit?new=1');
+    await expect(page.getByLabel('Title', { exact: true })).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.goto(`/p/${row.projectId}`);
+    await expect(page.getByRole('heading', { name: row.title, exact: true })).toBeVisible();
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  }
+  fixture.status = 'suspended';
+  await page.goto('/submit?new=1');
+  await expect(page.getByRole('heading', { name: 'Publishing unavailable' })).toBeVisible();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveCount(0);
+  fixture.status = 'pending';
+  await page.goto('/submit?new=1');
+  await expect(page.getByRole('heading', { name: 'Publishing unavailable' })).toBeVisible();
+  await expect(page.getByLabel('Title', { exact: true })).toHaveCount(0);
+});
+
+test('demo return preserves filters and position; ordered images and explicit refresh work',async({page,context})=>{
+ const fixture=await setupProjects(context,false);for(let n=1;n<=12;n+=1){const row=project(n);fixture.rows.set(row.projectId,row);}
+ const row=project(3);fixture.images.set(row.projectId,[3,1,2].map(n=>({imageId:`40000000-0000-4000-8000-${String(n).padStart(12,'0')}`,requestId:`50000000-0000-4000-8000-${String(n).padStart(12,'0')}`,position:n,alt:`Screen ${String(n)}`,status:'ready'})));
+ await context.route('https://demo.example.com/**',async route=>{await route.fulfill({contentType:'text/html',body:'<title>Synthetic demo</title><h1>Demo fixture</h1>'});});
+ await page.setViewportSize({width:390,height:844});await page.goto('/?q=Project&tag=ts');await expect(page.locator('.project-card')).toHaveCount(10);
+ const card=page.locator('.project-card').filter({has:page.getByRole('link',{name:'Project 03',exact:true})});const action=card.getByRole('link',{name:/Try live/});await action.scrollIntoViewIfNeeded();await action.evaluate(element=>{element.addEventListener('click',()=>{document.documentElement.dataset.demoActivationScroll=String(window.scrollY);},{once:true});});const popup=page.waitForEvent('popup');await action.click();const y=Number(await page.locator('html').getAttribute('data-demo-activation-scroll'));expect(Number.isFinite(y)).toBe(true);expect(y).toBeGreaterThan(0);const demo=await popup;await expect(demo.getByRole('heading',{name:'Demo fixture'})).toBeVisible();await demo.close();await page.bringToFront();await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect(page.locator('.project-card')).toHaveCount(10);await expect(page).toHaveURL('/?q=Project&tag=ts');await expect.poll(async()=>Math.abs(await page.evaluate(()=>window.scrollY)-y)).toBeLessThan(5);
+ await page.getByRole('link',{name:'Project 03',exact:true}).click();await expect(page.locator('.project-gallery li')).toHaveCount(3);for(const item of await page.locator('.project-gallery li').all()){await item.scrollIntoViewIfNeeded();await expect(item.getByRole('img')).toBeVisible();}await expect(page.locator('.project-gallery img')).toHaveCount(3);await expect(page.locator('.project-gallery img').first()).toHaveAttribute('loading','lazy');expect(await page.locator('.project-gallery img').evaluateAll(images=>images.map(image=>image.getAttribute('alt')))).toEqual(['Screen 1','Screen 2','Screen 3']);await page.getByRole('link',{name:'← Back to projects'}).click();
+ const latest={...project(13),firstPublishedAt:'2026-12-15T04:00:00.123456Z'};fixture.rows.set(latest.projectId,latest);await page.getByRole('button',{name:'Refresh recent projects',exact:true}).click();await expect(page.locator('.project-card h3').first()).toHaveText('Project 13');await expect(page.getByRole('button',{name:/vote|feedback|Top/i})).toHaveCount(0);
+});
+
+test('browser reload and sign-out protect unsaved fields; delete requires explicit confirmation',async({page,context})=>{
+ const fixture=await setupProjects(context);await page.goto('/submit?new=1');await fillProject(page);const prompt=page.waitForEvent('dialog');const reload=page.evaluate(()=>{window.location.reload();}).then(()=>null,(error:unknown)=>error);const dialog=await prompt;expect(dialog.type()).toBe('beforeunload');await dialog.dismiss();expect(await reload).toBeNull();await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Local draft');
+ const signOutPrompt=page.waitForEvent('dialog');const clickSignOut=page.getByRole('button',{name:'Sign out',exact:true}).click();const confirmation=await signOutPrompt;expect(confirmation.message()).toContain('Discard your unsaved');await confirmation.dismiss();await clickSignOut;await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Local draft');
+ await save(page);await page.getByRole('button',{name:'Delete project',exact:true}).click();await expect(page.getByRole('button',{name:'Confirm deletion',exact:true})).toBeDisabled();await page.getByLabel('Type DELETE',{exact:true}).fill('DELETE');await page.getByRole('button',{name:'Confirm deletion',exact:true}).click();await expect(page).toHaveURL('/submit');expect([...fixture.rows.values()][0]?.state).toBe('deleted');await expect(page.getByRole('link',{name:'Local draft',exact:true})).toHaveCount(0);
+});

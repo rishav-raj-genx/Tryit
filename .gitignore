@@ -1,0 +1,14 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+!.env.example
+.local/
+playwright-report/
+test-results/
+supabase/*.bak
+supabase/.temp/
+supabase/.branches/
+.pnpm-store/

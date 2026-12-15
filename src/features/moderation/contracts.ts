@@ -1,0 +1,37 @@
+import {reportRecord,reportUuid,reportCategories,parseReportTarget,caseStatus,ReportError,type ReportCategory,type TargetType,type ReportTarget,type CaseStatus} from '../reports/contracts';
+export const moderationActions=['hide','remove','restore','dismiss','suspend','reinstate'] as const;
+export type ModerationAction=typeof moderationActions[number];
+export interface ModerationInput{readonly action:ModerationAction;readonly targetType:TargetType;readonly targetId:string;readonly caseId:string|null;readonly restrictionId:string|null;readonly expectedRevision:number|null;readonly expectedCaseRevision:number|null;readonly reasonCode:ReportCategory;readonly reason:string;readonly confirmation:string;readonly correlationId:string}
+export interface ModerationResult{readonly correlationId:string;readonly eventId:string;readonly caseId:string;readonly caseRevision:number;readonly targetRevision:number|null;readonly restrictionId:string|null}
+export interface Restriction{readonly id:string;readonly caseId:string;readonly caseRevision:number;readonly level:'hidden'|'removed'|'suspended'}
+export interface TargetSnapshot{readonly revision:number;readonly state:string;readonly visibility:string;readonly role?:'member'|'admin'}
+export interface DecisionState{readonly target:TargetSnapshot|null;readonly caseStatus:CaseStatus}
+export interface ModerationEvent{readonly id:string;readonly actorId:string;readonly action:ModerationAction;readonly reasonCode:ReportCategory;readonly reason:string;readonly previous:DecisionState;readonly next:DecisionState;readonly createdAt:string;readonly correlationId:string}
+export interface ModerationState{readonly target:ReportTarget|null;readonly restrictions:readonly Restriction[];readonly events:readonly ModerationEvent[]}
+function exact(value:unknown,keys:readonly string[]):value is Record<string,unknown>{return reportRecord(value)&&Object.keys(value).length===keys.length&&keys.every(key=>key in value);}
+function revision(value:unknown):value is number{return typeof value==='number'&&Number.isSafeInteger(value)&&value>=0&&value<2147483646;}
+function action(value:unknown):value is ModerationAction{return moderationActions.some(entry=>entry===value);}
+function category(value:unknown):value is ReportCategory{return reportCategories.some(entry=>entry===value);}
+function text(value:unknown,max:number):value is string{return typeof value==='string'&&Array.from(value).length<=max&&!/[\p{Cc}\p{Cs}]/u.test(value.replace(/[\n\r\t]/g,''));}
+export function parseModerationInput(value:unknown):ModerationInput{
+ if(!exact(value,['action','targetType','targetId','caseId','restrictionId','expectedRevision','expectedCaseRevision','reasonCode','reason','confirmation','correlationId'])||!action(value['action'])||!['project','comment','account'].includes(String(value['targetType']))||!reportUuid(value['targetId'])||!reportUuid(value['correlationId'])||!(value['caseId']===null||reportUuid(value['caseId']))||!(value['restrictionId']===null||reportUuid(value['restrictionId']))||!(value['expectedRevision']===null||revision(value['expectedRevision']))||!(value['expectedCaseRevision']===null||revision(value['expectedCaseRevision']))||!category(value['reasonCode'])||!text(value['reason'],500)||!value['reason'].trim()||value['confirmation']!==value['action'].toUpperCase())throw new ReportError(400);
+ const type=value['targetType'];if(type!=='project'&&type!=='comment'&&type!=='account')throw new ReportError(400);
+ const operation=value['action'];if((type==='account'&&!['suspend','reinstate','dismiss'].includes(operation))||(type!=='account'&&['suspend','reinstate'].includes(operation))||(operation==='dismiss'&&(value['caseId']===null||value['expectedRevision']!==null||value['restrictionId']!==null))||(operation!=='dismiss'&&value['expectedRevision']===null)||(value['caseId']===null)!==(value['expectedCaseRevision']===null)||(['restore','reinstate'].includes(operation)&&value['restrictionId']===null))throw new ReportError(400);
+ return{action:operation,targetType:type,targetId:value['targetId'],caseId:value['caseId'],restrictionId:value['restrictionId'],expectedRevision:value['expectedRevision'],expectedCaseRevision:value['expectedCaseRevision'],reasonCode:value['reasonCode'],reason:value['reason'].trim(),confirmation:value['confirmation'],correlationId:value['correlationId']};
+}
+export function parseModerationResult(value:unknown):ModerationResult{
+ if(!exact(value,['correlationId','eventId','caseId','caseRevision','targetRevision','restrictionId'])||!reportUuid(value['correlationId'])||!reportUuid(value['eventId'])||!reportUuid(value['caseId'])||!revision(value['caseRevision'])||!(value['targetRevision']===null||revision(value['targetRevision']))||!(value['restrictionId']===null||reportUuid(value['restrictionId'])))throw new ReportError(503);
+ return{correlationId:value['correlationId'],eventId:value['eventId'],caseId:value['caseId'],caseRevision:value['caseRevision'],targetRevision:value['targetRevision'],restrictionId:value['restrictionId']};
+}
+function snapshot(value:unknown):TargetSnapshot|null{
+ if(value===null)return null;if(!reportRecord(value)||!(exact(value,['revision','state','visibility'])||exact(value,['revision','state','visibility','role']))||!revision(value['revision'])||!text(value['state'],30)||!text(value['visibility'],30))throw new ReportError(503);
+ const base={revision:value['revision'],state:value['state'],visibility:value['visibility']};if('role'in value){if(value['role']!=='member'&&value['role']!=='admin')throw new ReportError(503);return{...base,role:value['role']};}return base;
+}
+function decision(value:unknown):DecisionState{if(!exact(value,['target','caseStatus'])||!caseStatus(value['caseStatus']))throw new ReportError(503);return{target:snapshot(value['target']),caseStatus:value['caseStatus']};}
+export function parseModerationState(value:unknown):ModerationState{
+ if(!exact(value,['target','restrictions','events'])||!Array.isArray(value['restrictions'])||value['restrictions'].length>100||!Array.isArray(value['events'])||value['events'].length>20)throw new ReportError(503);
+ const restrictions=value['restrictions'].map((row:unknown):Restriction=>{if(!exact(row,['id','caseId','caseRevision','level'])||!reportUuid(row['id'])||!reportUuid(row['caseId'])||!revision(row['caseRevision'])||(row['level']!=='hidden'&&row['level']!=='removed'&&row['level']!=='suspended'))throw new ReportError(503);return{id:row['id'],caseId:row['caseId'],caseRevision:row['caseRevision'],level:row['level']};});
+ const events=value['events'].map((row:unknown):ModerationEvent=>{if(!exact(row,['id','actorId','action','reasonCode','reason','previous','next','createdAt','correlationId'])||!reportUuid(row['id'])||!reportUuid(row['actorId'])||!action(row['action'])||!category(row['reasonCode'])||!text(row['reason'],500)||typeof row['createdAt']!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d{1,6})?(Z|[+-]\d\d:\d\d)$/.test(row['createdAt'])||!Number.isFinite(Date.parse(row['createdAt']))||!reportUuid(row['correlationId']))throw new ReportError(503);return{id:row['id'],actorId:row['actorId'],action:row['action'],reasonCode:row['reasonCode'],reason:row['reason'],previous:decision(row['previous']),next:decision(row['next']),createdAt:row['createdAt'],correlationId:row['correlationId']};});
+ if(new Set(restrictions.map(row=>row.id)).size!==restrictions.length||new Set(events.map(row=>row.id)).size!==events.length)throw new ReportError(503);
+ return{target:parseReportTarget(value['target']),restrictions,events};
+}

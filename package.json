@@ -1,0 +1,52 @@
+{
+  "name": "tryit",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "pnpm@11.24.0",
+  "engines": {
+    "node": "24.24.0",
+    "pnpm": "11.24.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc -b --pretty false",
+    "build": "pnpm typecheck && vite build",
+    "preview": "vite preview",
+    "lint": "eslint src scripts tests e2e supabase/functions *.ts --max-warnings 0",
+    "test": "vitest run",
+    "db:prepare": "node scripts/local-db.ts prepare",
+    "db:start": "node scripts/local-db.ts start",
+    "db:types": "node scripts/local-db.ts types",
+    "db:test": "node scripts/local-db.ts test",
+    "e2e": "playwright test",
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm secrets:check",
+    "secrets:check": "node scripts/check-artifacts.ts",
+    "db:recover": "node scripts/local-db.ts recover",
+    "media:bundle": "node scripts/build-media.ts"
+  },
+  "dependencies": {
+    "@cf-wasm/photon": "0.4.0",
+    "@supabase/auth-js": "2.120.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.4"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@eslint/js": "10.0.1",
+    "@playwright/test": "1.66.0",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@vitejs/plugin-react": "6.3.1",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.8",
+    "supabase": "3.6.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0",
+    "vite": "8.4.3",
+    "vitest": "5.1.2"
+  }
+}

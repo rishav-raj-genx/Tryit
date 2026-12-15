@@ -1,0 +1,33 @@
+# Reviewed activation overlay, NOT loaded by the DB-only foundation.
+# Hosted activation must additionally verify custom OAuth, passkeys, Web3, SAML and OAuth-server flags disabled.
+# The isolated pinned-Auth probe sets those service flags explicitly; this CLI overlay does not apply hosted settings.
+# Apply only to a separately guarded Auth target after L2 and authorized OAuth setup.
+[api]
+enabled = true
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+auto_expose_new_tables = false
+[auth]
+enabled = true
+site_url = "http://127.0.0.1:5173"
+additional_redirect_urls = ["http://127.0.0.1:5173/auth/callback", "http://127.0.0.1:4173/auth/callback"]
+enable_signup = true
+enable_anonymous_sign_ins = false
+enable_manual_linking = false
+enable_refresh_token_rotation = true
+[auth.email]
+enabled = false
+enable_signup = false
+[auth.sms]
+enabled = false
+enable_signup = false
+[auth.external.github]
+enabled = true
+client_id = "env(TRYIT_GITHUB_CLIENT_ID)"
+secret = "env(TRYIT_GITHUB_CLIENT_SECRET)"
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/private/before_user_created"
+[auth.hook.custom_access_token]
+enabled = true
+uri = "pg-functions://postgres/private/github_access_token"

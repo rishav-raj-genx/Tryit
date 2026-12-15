@@ -1,0 +1,172 @@
+{
+  "purpose": "Synthetic acceptance inputs for 2B-2E; never send these identities to a provider or production.",
+  "executionStatus": "2B-2D add local SDK/SQL/browser/Auth-service coverage for sessions, mapping, profiles, owner names, lifecycle/closure/operator roles and direct denials; this remains an acceptance matrix, not executable or complete provider proof. Full independent E2 audit, later mentions and mandatory live proof remain open.",
+  "trustedSource": "Server-read auth.identities provider=github and provider_id; trusted current GitHub login resolved by stable ID, never editable user_metadata.",
+  "actors": [
+    {
+      "key": "guest",
+      "status": "guest",
+      "role": null
+    },
+    {
+      "key": "pending",
+      "status": "pending",
+      "role": "member"
+    },
+    {
+      "key": "makerA",
+      "status": "active",
+      "role": "member",
+      "internalId": "00000000-0000-4000-8000-000000000001",
+      "githubId": "900000000000001",
+      "githubUsername": "fixture-maker-a",
+      "displayName": "Shared fixture name"
+    },
+    {
+      "key": "makerB",
+      "status": "active",
+      "role": "member",
+      "internalId": "00000000-0000-4000-8000-000000000002",
+      "githubId": "900000000000002",
+      "githubUsername": "fixture-maker-b",
+      "displayName": "Shared fixture name"
+    },
+    {
+      "key": "suspended",
+      "status": "suspended",
+      "role": "member"
+    },
+    {
+      "key": "admin",
+      "status": "active",
+      "role": "admin"
+    },
+    {
+      "key": "revokedAdmin",
+      "status": "active",
+      "role": "member",
+      "staleClientRole": "admin"
+    }
+  ],
+  "publicProfileKeys": [
+    "displayName",
+    "githubId",
+    "githubUsername",
+    "githubProfileUrl"
+  ],
+  "forbiddenProjectionKeys": [
+    "email",
+    "phone",
+    "user_metadata",
+    "identity_data",
+    "provider_token",
+    "provider_refresh_token",
+    "internalId",
+    "role",
+    "status"
+  ],
+  "rejectedNameMutationKeys": [
+    "email",
+    "phone",
+    "dateOfBirth",
+    "age",
+    "role",
+    "githubId",
+    "githubUsername",
+    "activatedAt",
+    "bio",
+    "handle"
+  ],
+  "cases": [
+    {
+      "id": "I01",
+      "input": "First GitHub callback; trusted makerA identity",
+      "expected": "One active profile; task resumes directly without contact, age, handle or onboarding form."
+    },
+    {
+      "id": "I02",
+      "input": "Repeat and concurrent callbacks for makerA",
+      "expected": "Exactly one immutable mapping/profile; no duplicate ownership or votes."
+    },
+    {
+      "id": "I03",
+      "input": "makerA login changes to fixture-maker-renamed with same trusted provider_id",
+      "expected": "Same internal account and stable public route; trusted current username refreshes."
+    },
+    {
+      "id": "I04",
+      "input": "makerA and makerB share displayName",
+      "expected": "Two independent accounts, ownership and visible GitHub identities."
+    },
+    {
+      "id": "I05",
+      "input": "Client forges provider_id, username or admin role in editable metadata",
+      "expected": "Trusted mapping and role unchanged; forged claims never authorize."
+    },
+    {
+      "id": "I06",
+      "input": "No GitHub identity, non-GitHub identity, multiple GitHub identities or conflicting mapping",
+      "expected": "Fail closed; no activation, merge or participation."
+    },
+    {
+      "id": "I07",
+      "input": "Different GitHub accounts collide through provider email or legacy Auth identities",
+      "expected": "Never merge Tryit identities or grant another account access; record only anonymized verdict."
+    },
+    {
+      "id": "I08",
+      "input": "Owner edits displayName; peer attempts same edit; forbidden mutation keys submitted",
+      "expected": "Only owner valid name accepted, extra fields rejected, trusted identity immutable."
+    },
+    {
+      "id": "I09",
+      "input": "Blank, 80-character, 81-character, Unicode and HTML-like display names",
+      "expected": "1-80 normalized plain-text characters; escaped render; blank/overlong rejected."
+    },
+    {
+      "id": "I10",
+      "input": "Canceled consent, missing/wrong PKCE verifier, expired code, replay and duplicate tabs",
+      "expected": "No unauthorized session/account; useful restart; no raw callback or token logging."
+    },
+    {
+      "id": "I11",
+      "input": "Return paths /, /settings, //outside.invalid, https://outside.invalid, /%2f%2foutside.invalid, backslashes or controls",
+      "expected": "Only validated same-origin relative paths accepted; unsafe forms rejected."
+    },
+    {
+      "id": "I12",
+      "input": "Guest, pending, suspended, active member, current admin and revoked admin direct writes",
+      "expected": "Fresh session/status/role checks; only appropriate active actor may mutate; restricted users retain safety/closure access."
+    },
+    {
+      "id": "I13",
+      "input": "Provider private email, raw Auth metadata or token present internally",
+      "expected": "Exact public field allowlist; no contact/token values in application tables, output, logs or notifications."
+    },
+    {
+      "id": "I14",
+      "input": "Direct email/password, OTP/magiclink, phone, anonymous, other OAuth, ID-token, SSO, Web3 or passkey sign-in",
+      "expected": "Disabled at Auth service; no valid session/account, including after attempted Auth attribute update."
+    },
+    {
+      "id": "I15",
+      "input": "Manual OAuth/ID-token linking, unlink/relink and contact/password changes via Auth user endpoint",
+      "expected": "Cannot attach alternate identity or bypass GitHub-only sign-in; ambiguous identity denies participation."
+    },
+    {
+      "id": "I16",
+      "input": "Sign-out, stale access token, refresh failure, offline state and admin revocation in another tab",
+      "expected": "Private caches clear; expired/revoked session denied; fresh role enforced without paid session settings."
+    },
+    {
+      "id": "I17",
+      "input": "Old GitHub username reassigned or collides during mention resolution",
+      "expected": "No ambiguous notification; existing mention remains attached to stable recipient."
+    },
+    {
+      "id": "I18",
+      "input": "Provider outage, throttling and retry",
+      "expected": "Bounded retry and safe error; no duplicate activation, leaked response or fabricated identity."
+    }
+  ]
+}
