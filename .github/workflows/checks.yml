@@ -38,6 +38,11 @@ jobs:
           const file = '.local/runtime-error.log';
           const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
           const signatures = [
+            ['schema_dependency', /does not exist|undefined (table|column)|SQLSTATE 42/i],
+            ['api_version', /client version|maximum supported API|minimum supported API|unsupported.*API/i],
+            ['cli_invocation', /unknown (flag|command)|unexpected argument|Usage:/i],
+            ['file_access', /no such file|failed to (read|write|open)|ENOENT/i],
+            ['unexpected_eof', /\bEOF\b|unexpected end/i],
             ['image_manifest', /manifest unknown|manifest.*not found|no matching manifest/i],
             ['image_pull', /failed to pull|pull access denied|error pulling|pulling.*failed/i],
             ['registry_rate', /too many requests|toomanyrequests|rate.?limit/i],
@@ -50,6 +55,11 @@ jobs:
             ['resource', /out of memory|no space left|cannot allocate memory/i],
             ['missing_container', /no such container|container.*not found/i],
           ];
+          process.stdout.write('Private runtime log: ' + (existsSync(file) ? 'present' : 'absent') + '; bytes=' + Buffer.byteLength(text) + '\n');
+          const states = [...text.matchAll(/SQLSTATE[ :]+([A-Z0-9]{5})/g)].map(match => match[1]);
+          process.stdout.write('SQLSTATE codes: ' + [...new Set(states)].join(', ') + '\n');
+          const known = ['auth.users', 'auth.identities', 'auth.sessions', 'storage.buckets', 'storage.objects'];
+          process.stdout.write('Known bootstrap relations referenced: ' + known.filter(name => text.includes(name)).join(', ') + '\n');
           const categories = signatures.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
           process.stdout.write('Disposable runtime failure categories: ' + (categories.join(', ') || 'unclassified') + '\n');
           JS
