@@ -30,6 +30,29 @@ jobs:
           pnpm db:prepare
           pnpm db:start
           pnpm db:test
+      - name: Classify disposable runtime failure without exposing logs
+        if: failure()
+        run: |
+          node --input-type=module <<'JS'
+          import { existsSync, readFileSync } from 'node:fs';
+          const file = '.local/runtime-error.log';
+          const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
+          const signatures = [
+            ['image_manifest', /manifest unknown|manifest.*not found|no matching manifest/i],
+            ['image_pull', /failed to pull|pull access denied|error pulling|pulling.*failed/i],
+            ['registry_rate', /too many requests|toomanyrequests|rate.?limit/i],
+            ['network', /connection refused|connection reset|no such host|network.*unreachable|TLS handshake|certificate/i],
+            ['timeout', /timed? out|deadline exceeded|timeout/i],
+            ['unhealthy', /unhealthy|health.?check|not ready/i],
+            ['port_conflict', /port.*allocated|address already in use/i],
+            ['permission', /permission denied|operation not permitted/i],
+            ['database_auth', /password authentication failed|SASL/i],
+            ['resource', /out of memory|no space left|cannot allocate memory/i],
+            ['missing_container', /no such container|container.*not found/i],
+          ];
+          const categories = signatures.filter(([, pattern]) => pattern.test(text)).map(([name]) => name);
+          process.stdout.write('Disposable runtime failure categories: ' + (categories.join(', ') || 'unclassified') + '\n');
+          JS
       - run: pnpm e2e
       - name: Restore unconfigured release build
         run: pnpm build
