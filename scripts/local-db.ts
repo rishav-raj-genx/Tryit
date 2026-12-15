@@ -31,6 +31,7 @@ function sql(target: LocalTarget, text: string, operator: 'postgres' | 'supabase
 function applyFoundation(target: LocalTarget): void {
   sql(target, readFileSync(join(root, 'supabase/migrations/202612150001_foundation.sql'), 'utf8'));
   if (sql(target, "select to_regclass('private.accounts') is null;").trim() !== 't') throw new Error('Foundation bootstrap must precede application migrations.');
+  cli(target, ['migration', 'repair', '--status', 'applied', '202612150001']);
 }
 
 const authImage = 'public.ecr.aws/supabase/gotrue:v2.199.0@sha256:85c8323c05854ba911a8b2968c513e7e1b4cf7ebf75a30124ae923e7127cf01f';

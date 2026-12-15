@@ -24,7 +24,7 @@ interface BrowserChecksOptions {
 }
 const origin = 'https://abcdefghijklmnopqrst.supabase.co';
 export async function runProjectBrowserChecks(options: BrowserChecksOptions): Promise<void> {
-  mkdirSync('/tmp/tryit-3e-evidence',{recursive:true});
+  for (const directory of ['/tmp/tryit-3e-evidence', '/tmp/tryit-4c-evidence', '/tmp/tryit-4d-evidence']) mkdirSync(directory, { recursive: true, mode: 0o700 });
   let loseEngagementVote = false;
   let loseCommentReply = false;
   const commentInputs: string[] = [];

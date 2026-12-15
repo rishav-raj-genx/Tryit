@@ -9,6 +9,7 @@ const owner='00000000-0000-4000-8000-000000009401';const peer='00000000-0000-400
 const ownerSession='20000000-0000-4000-8000-000000009401';const peerSession='20000000-0000-4000-8000-000000009402';
 const restImage='public.ecr.aws/supabase/postgrest:v16.7@sha256:0afce71736e4864fddcfe3c77b8cea5861e62252dba3639dc449ebfea6c643b4';
 export async function runRepositoryChecks(options: MediaRuntimeOptions): Promise<void> {
+  mkdirSync('/tmp/tryit-4b-evidence', { recursive: true, mode: 0o700 });
   assert(options.sql('select (select count(*) from auth.users)+(select count(*) from private.repository_cache)+(select count(*) from private.repository_jobs);').trim()==='0','Repository checks require empty guarded fixtures.');
   const directory=join(options.root,'.local/repository-runtime');const marker=join(directory,'tryit-generated.json');
   if(existsSync(directory)&&(!existsSync(marker)||readFileSync(marker,'utf8')!=='{"purpose":"tryit-repository-runtime"}\n'))throw new Error('Refuse unmarked repository staging.');
