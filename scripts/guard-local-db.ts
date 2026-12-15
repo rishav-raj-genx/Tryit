@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export const projectId = 'tryit-foundation-test';
 export const containerName = `supabase_db_${projectId}`;
 export const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-export const configHash = 'ac5b76bf6e3b216f37b1b3ab8c4f4d8b1f94421d07090b82bb6d8407e50bed23';
+export const configHash = 'f51d0b6dc1b61c1291ff299da7ab3ebe97f20a04fbcf3eac55bf60734a65f049';
 
 export interface LocalTarget {
   readonly purpose: 'disposable-synthetic-test';

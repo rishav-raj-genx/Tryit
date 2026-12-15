@@ -5,7 +5,7 @@
 - **15 December2026 IST.** [P6 closeout](docs/audits/P6.md#phase6-closeout), [moderation inventory](docs/moderation.md), [privacy/review/retention](docs/privacy-retention.md), [plan](plan.md). Independently matched219/219 frozen6D hashes and reran the predecessor before repairs.
 - Root /Users/apple/Desktop/Tryit; main; initial HEAD652045bf189d36dd22528f1be28d8b241f9b77b2. Preserved inherited implementation. Evidence/snapshots/final219-file hashes/fingerprint/incremental diff/publication receipts: /tmp/tryit-6e-evidence. Delivered commit is discoverable with git log -1; user explicitly authorized commit/push to verified public origin/main. No deployment authorized or performed.
 
-- Push3080942 reached GitHub; initial Linux CI passed install/FAST, then disposable db:start failed before SQL/WEB. Safe fixed-category runtime diagnostics added; raw logs/credentials remain private. Complete CI repair before handing off7A. Evidence: /tmp/tryit-6e-ci.
+- Push3080942 reached GitHub; initial Linux CI passed install/FAST, then disposable db:start failed before SQL/WEB. Safe diagnostics confirmed42P01/auth.identities: implicit app migrations ran before Auth initialization. Disable automatic CLI migrations; guarded wrapper applies M01, initializes Auth/Storage, then explicitly replays all app migrations. Reviewed config hash and positively reverified local receipt updated; target identities unchanged. FAST375 passes; full normal-daemon/hosted replay underway before7A. Evidence: /tmp/tryit-6e-ci.
 
 ## Last verified behavior
 

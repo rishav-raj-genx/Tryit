@@ -28,6 +28,11 @@ function sql(target: LocalTarget, text: string, operator: 'postgres' | 'supabase
   return docker(target, ['exec', '-i', containerName, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', operator, '-d', 'postgres', '-At'], text);
 }
 
+function applyFoundation(target: LocalTarget): void {
+  sql(target, readFileSync(join(root, 'supabase/migrations/202612150001_foundation.sql'), 'utf8'));
+  if (sql(target, "select to_regclass('private.accounts') is null;").trim() !== 't') throw new Error('Foundation bootstrap must precede application migrations.');
+}
+
 const authImage = 'public.ecr.aws/supabase/gotrue:v2.199.0@sha256:85c8323c05854ba911a8b2968c513e7e1b4cf7ebf75a30124ae923e7127cf01f';
 
 function migrateAuth(target: LocalTarget): void {
@@ -126,6 +131,7 @@ try {
       ensureNetwork(target);
       cli(target, ['db', 'start']);
       target = bind(target);
+      applyFoundation(target);
       process.stdout.write('Disposable database started and identified.\n');
     } else {
       target = inspect(target);
@@ -136,6 +142,7 @@ try {
         writeFileSync(join(root, '.local/reset-pending.json'), JSON.stringify({ token: target.token, containerId: target.containerId, engineId: target.engineId }), { mode: 0o600 });
         cli(target, ['db', 'reset', '--no-seed', '--version', '202612150001']);
         target = bind(target);
+        applyFoundation(target);
         rmSync(join(root, '.local/reset-pending.json'));
         migrateAuth(target);
         await migrateStorage({ root, docker: (args, input) => docker(target, args, input), sql: (text) => sql(target, text) });
