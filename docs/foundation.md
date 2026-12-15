@@ -1,6 +1,6 @@
 # Local foundation and checks
 
-Current local proof: [P3 / 3E](audits/P3.md#checkpoint-3e), following [P2 / 2E](audits/P2.md#checkpoint-2e) and [P1 / 1D](audits/P1.md#phase1-closeout). Foundation, identity and projects are implemented locally; current gate status is in [STATE](../STATE.md). [README](../README.md), [plan](../plan.md) and [toolchain](toolchain.md). Local fixtures do not establish hosted CI, GitHub eligibility or provider readiness.
+Current local proof: [P6 / 6E](audits/P6.md#phase6-closeout), with verified [GitHub CI completion](audits/P6.md#post-push-ci-completion). Earlier project proof: [P3 / 3E](audits/P3.md#checkpoint-3e), following [P2 / 2E](audits/P2.md#checkpoint-2e) and [P1 / 1D](audits/P1.md#phase1-closeout). Foundation, identity and projects are implemented locally; current gate status is in [STATE](../STATE.md). [README](../README.md), [plan](../plan.md) and [toolchain](toolchain.md). Local fixtures do not establish hosted CI, GitHub eligibility or provider readiness.
 
 ## Runtime and isolation prerequisites
 

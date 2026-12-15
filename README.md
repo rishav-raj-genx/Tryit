@@ -2,7 +2,7 @@
 
 Publish a project, find someone to try it and get actionable feedback. Tryit will host listings and discussion; makers host their products elsewhere.
 
-**Current status:** Phase6 / **6E, G6 and E6 PASS locally**. Report/removal/private notice/review/restoration, direct takedown, current admin authority, independent restrictions, media expiry and restricted account closure pass. Repaired maker-profile refresh on visibility return and strengthened cache/API and concurrent decision checks. **375 units, 1006 SQL assertions and 264 browser cases** pass, plus full native integration. Hosted/legal/release gates remain open. See [P6 closeout](docs/audits/P6.md#phase6-closeout) and [STATE](STATE.md).
+**Current status:** Phase6 / **6E, G6 and E6 PASS locally**. Report/removal/private notice/review/restoration, direct takedown, current admin authority, independent restrictions, media expiry and restricted account closure pass. Repaired maker-profile refresh on visibility return and strengthened cache/API and concurrent decision checks. **375 units, 1006 SQL assertions and 264 browser cases** pass, plus full native integration. Fresh-runner GitHub CI also passes after repairing schema bootstrap ordering and native evidence setup. Hosted/legal/release gates remain open. See [P6 closeout](docs/audits/P6.md#phase6-closeout) and [STATE](STATE.md).
 
 - [Build guide and Run rules](prompts.md#run-rules): product contracts, phase prompts and evaluations.
 - [Implementation plan](plan.md): planned architecture, permissions, migrations, requirement traces, acceptance/recovery gates and all remaining prompts.
