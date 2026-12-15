@@ -53,6 +53,15 @@ test('private draft, inline validation, shared preview, lost response recovery a
   await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Local draft');
 });
 test('recent keyset pages, server filters, detail back scroll, focus and hidden refresh', async ({ page, context }) => {
+  await page.addInitScript(() => {
+    const frame = window.requestAnimationFrame.bind(window);
+    window.requestAnimationFrame = (callback: FrameRequestCallback): number => {
+      const loading = Array.from(document.querySelectorAll('[role="status"]')).some(node => node.textContent === 'Loading projects…');
+      if (loading) { callback(performance.now()); return 0; }
+      return frame(callback);
+    };
+    document.addEventListener('DOMContentLoaded', () => { document.documentElement.dataset.earlyFrameInstalled = 'true'; }, { once: true });
+  });
   const fixture = await setupProjects(context, false);
   for (let n = 1; n <= 23; n += 1) {
     const row = project(n);
@@ -60,6 +69,7 @@ test('recent keyset pages, server filters, detail back scroll, focus and hidden 
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?q=Project&tag=ts');
+  await expect(page.locator('html')).toHaveAttribute('data-early-frame-installed', 'true');
   await expect(page.locator('.project-card')).toHaveCount(10);
   await expect(page.locator('.project-card h3').first()).toHaveText('Project 23');
   await page.getByRole('button', { name: 'Load more projects', exact: true }).click();

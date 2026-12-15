@@ -1,5 +1,5 @@
 import { TryLive } from '../engagement/TryLive';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { AuthController } from '../auth/controller';
 import { SignedImage } from './ProjectContent';
@@ -12,6 +12,7 @@ interface ListProps {
   readonly q?: string;
   readonly tag?: string;
 }
+interface ReturnPosition { readonly scroll: number; readonly focus: string | null }
 type Load = {
   readonly kind: 'loading';
 } | {
@@ -32,6 +33,15 @@ export function ProjectList({ gateway, auth, maker, q = '', tag = '' }: ListProp
   const [attempt, setAttempt] = useState(0);
   const [busy, setBusy] = useState(true);
   const refreshing = useRef(false);
+  const position = useRef<ReturnPosition | null>(null);
+  useLayoutEffect(() => {
+    if (load.kind !== 'ready' || !position.current) return;
+    const saved = position.current;
+    position.current = null;
+    window.scrollTo(0, saved.scroll);
+    refreshing.current = false;
+    if (saved.focus) document.getElementById(saved.focus)?.focus({ preventScroll: true });
+  }, [load]);
   useEffect(() => {
     if (!gateway)
       return;
@@ -55,18 +65,11 @@ export function ProjectList({ gateway, auth, maker, q = '', tag = '' }: ListProp
         if (controller.signal.aborted)
           return;
         const unique = [...new Map(rows.map(row => [row.projectId, row])).values()];
+        const saved = recallFeed(key);
+        position.current = { scroll: saved?.scroll ?? 0, focus: saved?.focus ?? null };
+        rememberFeed(key, { pages, snapshot, scroll: saved?.scroll ?? 0, focus: saved?.focus ?? null });
         setLoad({ kind: 'ready', rows: unique, next: cursor, snapshot });
         setBusy(false);
-        const saved = recallFeed(key);
-        rememberFeed(key, { pages, snapshot, scroll: saved?.scroll ?? 0, focus: saved?.focus ?? null });
-        requestAnimationFrame(() => {
-          if (controller.signal.aborted)
-            return;
-          window.scrollTo(0, saved?.scroll ?? 0);
-          refreshing.current = false;
-          if (saved?.focus)
-            document.getElementById(saved.focus)?.focus({ preventScroll: true });
-        });
       }
       catch {
         if (!controller.signal.aborted) {
