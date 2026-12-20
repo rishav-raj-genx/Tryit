@@ -68,7 +68,10 @@ test('an abandoned shared refresh stops progress after its read cap and permits 
 
 test('a refresh admission lost to another page follows its pending cache result',async({page,context})=>{
  const fixture=await setupProjects(context);fixture.rows.set(row.projectId,row);fixture.metadata.set(row.projectId,{...metadata('stale'),refreshAllowed:true});fixture.refreshView={...metadata('stale'),refreshPending:true};fixture.repositoryNotDue=true;
- await page.goto('/p/'+row.projectId);await expect.poll(()=>fixture.repositoryReads).toBeGreaterThanOrEqual(2);fixture.metadata.set(row.projectId,metadata('identity_mismatch'));
+ await page.goto('/p/'+row.projectId);
+ await expect(page.getByText(/Refresh available after/)).toBeVisible();
+ await expect(page.getByText('Checking GitHub…', { exact: true })).toBeVisible();
+ fixture.metadata.set(row.projectId,metadata('identity_mismatch'));
  await expect(page.getByText(/Repository identity changed/)).toBeVisible();await expect(page.getByRole('link',{name:'View on GitHub',exact:true})).toHaveCount(0);expect(fixture.repositoryRequests).toHaveLength(1);
 });
 

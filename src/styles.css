@@ -152,7 +152,7 @@ dialog::backdrop{background:#0004}
 .repository-label { display: inline-block; padding: .2rem .5rem; border: 1px solid currentColor; border-radius: .25rem; }
 
 .engagement { margin-block: 1.5rem; padding: 1rem; border: 1px solid var(--line); border-radius: .75rem; }
-.engagement h2, .engagement h3 { margin-top: 0; }
+.engagement h2, .engagement h3 { margin-top: 0; overflow-wrap: anywhere; }
 .engagement button { min-height: 44px; }
 .metric-definition, .click-measurement { font-size: .875rem; }
 .click-measurement { display: block; max-width: 24rem; }

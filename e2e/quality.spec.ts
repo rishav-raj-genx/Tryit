@@ -30,6 +30,8 @@ for (const width of [320, 390, 768, 1440]) test(`quality reflow, enlarged text, 
  expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze()).violations).toEqual([]);
  await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+ const heading = page.getByRole('heading', { name: 'Community evidence', exact: true });
+ expect(await heading.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
  await page.goto('/sign-in');
  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(page.getByText('You are signed in with GitHub.', { exact: true })).toBeVisible();
