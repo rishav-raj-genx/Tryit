@@ -53,5 +53,22 @@ update private.projects set visibility='hidden'where id='30000000-0000-4000-8000
 set local role anon;
 select is(pg_temp.search('null',(select page->'snapshot' from result))#>>'{projects,0,projectId}','30000000-0000-4000-8000-000000000499','larger anchored return rechecks visibility');
 reset role;
+create function pg_temp.rpc_elapsed()returns numeric language plpgsql as $$
+declare started timestamptz:=clock_timestamp();value jsonb;
+begin value:=pg_temp.search();return extract(epoch from clock_timestamp()-started)*1000;end;$$;
+grant execute on function pg_temp.rpc_elapsed() to anon;
+set local role anon;
+select ok(pg_temp.rpc_elapsed()<500,'full 500-project feed RPC stays below 500ms, including eligibility and JSON');
+select is(jsonb_array_length(pg_temp.search()->'projects'),20,'full RPC returns bounded page after a hidden anchor');
+select is(pg_temp.search()#>>'{projects,19,projectId}','30000000-0000-4000-8000-000000000480','full RPC preserves exact last row after anchor removal');
+reset role;
+update private.accounts set status='suspended'where auth_user_id='00000000-0000-4000-8000-000000000001';
+set local role anon;
+select is(pg_temp.search()->'projects','[]'::jsonb,'batch feed immediately excludes a suspended maker');
+reset role;
+update private.accounts set status='active'where auth_user_id='00000000-0000-4000-8000-000000000001';
+set local role anon;
+select is(pg_temp.search()#>>'{projects,0,projectId}','30000000-0000-4000-8000-000000000499','reinstated maker returns with original hidden project still excluded');
+reset role;
 select * from finish();
 rollback;

@@ -1,3 +1,4 @@
+import { useParticipationBlocked } from '../operations/context';
 import { useEffect, useRef, useState, useSyncExternalStore, type SyntheticEvent } from 'react';
 import { Link } from 'react-router';
 import type { AuthController } from '../auth/controller';
@@ -10,6 +11,7 @@ type EditorLoad = { readonly kind: 'loading' } | { readonly kind: 'error' } | { 
 type SaveStatus = 'idle' | 'saving' | 'reloading' | 'conflict' | 'unconfirmed';
 
 function NameForm({ initial, auth, gateway, githubId }: NameFormProps) {
+  const participationBlocked = useParticipationBlocked();
   const [saved, setSaved] = useState(initial);
   const [draft, setDraft] = useState(initial.profile.displayName);
   const [status, setStatus] = useState<SaveStatus>('idle');
@@ -35,7 +37,9 @@ function NameForm({ initial, auth, gateway, githubId }: NameFormProps) {
       await auth.refresh();
     } catch (failure: unknown) {
       if (request.signal.aborted) return;
-      if (failure instanceof ProfileError && failure.kind === 'validation') {
+      if (failure instanceof ProfileError && failure.kind === 'paused') {
+        setStatus('idle'); setError('Public name changes are temporarily paused. Your draft is kept; try again after activity resumes.');
+      } else if (failure instanceof ProfileError && failure.kind === 'validation') {
         setStatus('idle'); setError('Use 1–80 characters, with no control characters.');
       } else if (failure instanceof ProfileError && failure.kind === 'conflict') {
         setStatus('conflict'); setError('A newer name was saved elsewhere. Load the latest saved name before editing again.');
@@ -75,7 +79,7 @@ function NameForm({ initial, auth, gateway, githubId }: NameFormProps) {
         <p id="name-error" role={error ? 'alert' : undefined}>{error}</p>
         {message && <p role="status">{message}</p>}
         <div className="auth-actions">
-          <button className="button button-primary" disabled={blocked || normalizeDisplayName(draft) === saved.profile.displayName} type="submit">{status === 'saving' ? 'Saving…' : 'Save display name'}</button>
+          <button className="button button-primary" disabled={blocked || participationBlocked || normalizeDisplayName(draft) === saved.profile.displayName} type="submit">{status === 'saving' ? 'Saving…' : 'Save display name'}</button>
           <Link className="text-link" to={`/u/${githubId}`}>View public profile</Link>
         </div>
         {(status === 'conflict' || status === 'unconfirmed' || status === 'reloading') && (

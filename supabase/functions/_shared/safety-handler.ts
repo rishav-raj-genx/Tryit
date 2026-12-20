@@ -1,9 +1,10 @@
 import {parseReportInput,parseReceipt,ReportError,reportRecord,type ReportInput,type ReportReceipt} from './report-contracts.ts';
+import { serviceHeaders } from './service-headers.ts';
 export interface SafetyConfig { readonly restUrl:string;readonly serviceKey:string;readonly allowedOrigin:string;readonly sourceHeader:'cf-connecting-ip'|'x-real-ip';readonly salt:string }
 export interface SafetyBackend { readonly submit:(input:ReportInput,key:string)=>Promise<ReportReceipt> }
 export function createSafetyBackend(config:SafetyConfig,fetcher:typeof fetch=fetch):SafetyBackend{
  const url=new URL(config.restUrl);if(url.username||url.password||url.search||url.hash||(url.protocol!=='https:'&&!(url.protocol==='http:'&&['127.0.0.1','tryit-media-rest'].includes(url.hostname))))throw new ReportError(503);
- return{submit:async(input,key)=>{try{const response=await fetcher(config.restUrl+'/rpc/submit_safety_report',{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{Authorization:'Bearer '+config.serviceKey,apikey:config.serviceKey,'content-type':'application/json'},body:JSON.stringify({input,source_key:key})});const value:unknown=await response.json();if(!response.ok)throw new ReportError(reportRecord(value)&&value['code']==='54000'?429:503);return parseReceipt(value);}catch(error:unknown){if(error instanceof ReportError)throw error;throw new ReportError(503);}}};
+ return{submit:async(input,key)=>{try{const response=await fetcher(config.restUrl+'/rpc/submit_safety_report',{method:'POST',redirect:'error',signal:AbortSignal.timeout(5000),headers:{...serviceHeaders(config.serviceKey),'content-type':'application/json'},body:JSON.stringify({input,source_key:key})});const value:unknown=await response.json();if(!response.ok)throw new ReportError(reportRecord(value)&&value['code']==='54000'?429:503);return parseReceipt(value);}catch(error:unknown){if(error instanceof ReportError)throw error;throw new ReportError(503);}}};
 }
 async function body(request:Request):Promise<ReportInput>{
  if(!request.headers.get('content-type')?.toLowerCase().startsWith('application/json'))throw new ReportError(400);

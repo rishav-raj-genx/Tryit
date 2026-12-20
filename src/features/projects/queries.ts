@@ -1,7 +1,8 @@
 import type { InboxGateway } from '../inbox/contracts';
+import type { RankingsGateway } from '../rankings/contracts';
 import type { CommentsGateway } from '../comments/contracts';
 import type { EngagementGateway } from '../engagement/contracts';
-import { parseProjectFields, ProjectError, type OwnedProject, type ProjectMutation, type ProjectMutationResult, type PublicProject } from './contracts';
+import { canonicalProjectUrl, parseProjectFields, ProjectError, type OwnedProject, type ProjectMutation, type ProjectMutationResult, type PublicProject } from './contracts';
 import type { RepositoryRequest, RepositoryView } from '../repositories/contracts';
 import type { ProjectScreenshot } from './images';
 export interface Cursor {
@@ -13,7 +14,14 @@ export interface ProjectPage {
   readonly snapshot: Cursor | null;
   readonly nextCursor: Cursor | null;
 }
+export interface RepositorySummary {
+  readonly stars: number;
+  readonly canonicalUrl: string;
+  readonly checkedAt: string;
+  readonly stale: boolean;
+}
 export interface ListedProject extends PublicProject {
+  readonly repositorySummary?: RepositorySummary | null;
   readonly images: readonly ProjectScreenshot[];
 }
 export interface SearchInput {
@@ -38,7 +46,7 @@ export interface UploadInput {
   readonly alt: string;
   readonly file: File;
 }
-export interface ProjectGateway extends EngagementGateway, CommentsGateway, InboxGateway {
+export interface ProjectGateway extends EngagementGateway, CommentsGateway, InboxGateway, RankingsGateway {
   readonly repository: (id: string, signal: AbortSignal) => Promise<RepositoryView | null>;
   readonly verifyRepository: (input: RepositoryRequest, signal: AbortSignal) => Promise<void>;
   readonly search: (input: SearchInput, signal: AbortSignal) => Promise<ProjectPage>;
@@ -92,7 +100,15 @@ export function parseListed(value: unknown): ListedProject {
   }).sort((a, b) => a.position - b.position);
   const fields=parseProjectFields({ title: value['title'], tagline: value['tagline'], description: value['description'], tags: value['tags'], liveUrl: value['liveUrl'], repositoryUrl: value['repositoryUrl'] });
   if(!fields.title||!fields.tagline||!fields.description||!fields.liveUrl)return invalid();
-  return { ...fields, projectId: id, firstPublishedAt: value['firstPublishedAt'], makerGithubId: value['makerGithubId'], makerGithubUsername: value['makerGithubUsername'], makerDisplayName: value['makerDisplayName'], images };
+  const rawSummary = value['repositorySummary'];
+  let repositorySummary: RepositorySummary | null = null;
+  if (rawSummary !== undefined && rawSummary !== null) {
+    if (!fields.repositoryUrl || !record(rawSummary) || typeof rawSummary['stars'] !== 'number' || !Number.isSafeInteger(rawSummary['stars']) || rawSummary['stars'] < 0 || !timestamp(rawSummary['checkedAt']) || typeof rawSummary['stale'] !== 'boolean' || typeof rawSummary['canonicalUrl'] !== 'string') return invalid();
+    const canonicalUrl = rawSummary['canonicalUrl'];
+    if (canonicalProjectUrl(canonicalUrl, true) !== canonicalUrl.toLowerCase()) return invalid();
+    repositorySummary = { stars: rawSummary['stars'], canonicalUrl, checkedAt: rawSummary['checkedAt'], stale: rawSummary['stale'] };
+  }
+  return { ...fields, repositorySummary, projectId: id, firstPublishedAt: value['firstPublishedAt'], makerGithubId: value['makerGithubId'], makerGithubUsername: value['makerGithubUsername'], makerDisplayName: value['makerDisplayName'], images };
 }
 export function parsePage(value: unknown): ProjectPage {
   if (!record(value) || !Array.isArray(value['projects']) || value['projects'].length > 20)

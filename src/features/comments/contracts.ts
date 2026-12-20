@@ -1,3 +1,4 @@
+import { refreshOperatingStatus } from '../../lib/operating-status-event';
 import { projectId, record, timestamp } from '../projects/queries';
 import type { PublicProfile } from '../auth/contracts';
 export interface CommentCursor { readonly createdAt: string; readonly id: string }
@@ -26,12 +27,13 @@ export interface CommentsGateway {
   readonly comments: (id: string, cursor: CommentCursor | null, signal: AbortSignal, member: boolean) => Promise<CommentPage | null>;
   readonly mutateComment: (input: CommentInput, signal: AbortSignal) => Promise<CommentResult>;
 }
-export type CommentErrorKind = 'validation' | 'conflict' | 'denied' | 'limited' | 'thread_full' | 'mention_limit' | 'unavailable';
+export type CommentErrorKind = 'paused' | 'validation' | 'conflict' | 'denied' | 'limited' | 'thread_full' | 'mention_limit' | 'unavailable';
 export class CommentError extends Error {
   constructor(readonly kind: CommentErrorKind) { super(`Feedback ${kind}.`); this.name = 'CommentError'; }
 }
 export function commentError(value: unknown): CommentError {
   const code = record(value) ? value['code'] : null;
+  if (code === 'PT503') { refreshOperatingStatus(); return new CommentError('paused'); }
   return new CommentError(typeof code === 'string' && (code.startsWith('22') || code === 'PGRST102') ? 'validation' : code === '40001' ? 'conflict' : code === '42501' ? 'denied' : code === '54000' ? 'limited' : code === 'P0501' ? 'thread_full' : code === 'P0502' ? 'mention_limit' : 'unavailable');
 }
 function fail(): never { throw new CommentError('unavailable'); }
@@ -72,6 +74,7 @@ export function parseCommentResult(value:unknown,comment:string):CommentResult{
   return{commentId:comment,revision:value['revision'],state:value['state'],unresolvedNames};
 }
 export const errorText:Readonly<Record<CommentErrorKind,string>>={
+  paused:'New feedback changes are temporarily paused. Your draft is kept; try again after activity resumes.',
   validation:'Use 1–2,000 plain-text characters and at most three separate @GitHub usernames.',
   conflict:'Feedback or the maker identity changed. Refresh and review your draft before saving again.',
   denied:'This account, feedback or parent is unavailable. Your draft is kept.',

@@ -1,4 +1,5 @@
 import { isRecord, uuid } from './media-contracts.ts';
+import { serviceHeaders } from './service-headers.ts';
 import { RepositoryError, boundedJson, repositoryAlias } from './repository-contracts.ts';
 import { resolveRepository, type RepositoryWork } from './repository-provider.ts';
 import type { RepositorySnapshot } from './repository-contracts.ts';
@@ -8,10 +9,10 @@ export function createRepositoryBackend(config: RepositoryConfiguration, fetcher
   const url = new URL(config.restUrl);
   if (url.username || url.password || url.search || url.hash || (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['127.0.0.1', 'tryit-repository-rest', 'tryit-media-rest'].includes(url.hostname)))) throw new RepositoryError(503);
   const names = ['admit_repository', 'claim_repository', 'reserve_repository_attempt', 'observe_repository_quota', 'finish_repository', 'admit_project_repository', 'complete_project_repository'];
-  return { rpc: async (name: string, input: Readonly<Record<string, unknown>>, token = config.serviceKey, signal?: AbortSignal): Promise<unknown> => {
+  return { rpc: async (name: string, input: Readonly<Record<string, unknown>>, token?: string, signal?: AbortSignal): Promise<unknown> => {
     if (!names.includes(name)) throw new RepositoryError(503);
     let response: Response;
-    try { response = await fetcher(config.restUrl + '/rpc/' + name, { method: 'POST', headers: { Authorization: 'Bearer ' + token, apikey: config.serviceKey, 'content-type': 'application/json' },
+    try { response = await fetcher(config.restUrl + '/rpc/' + name, { method: 'POST', headers: { ...serviceHeaders(config.serviceKey, token), 'content-type': 'application/json' },
       body: JSON.stringify(input), redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(3000)]) : AbortSignal.timeout(3000) }); }
     catch { throw new RepositoryError(503); }
     if (!response.ok) {

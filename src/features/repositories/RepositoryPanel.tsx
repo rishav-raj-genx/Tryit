@@ -1,3 +1,4 @@
+import { useParticipationBlocked } from '../operations/context';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import type { ProjectGateway } from '../projects/queries';
@@ -10,6 +11,7 @@ interface RepositoryPanelProps {
   readonly withheld: boolean;
 }
 export function RepositoryPanel({projectId,gateway,active,revalidation,withheld}:RepositoryPanelProps){
+  const participationBlocked=useParticipationBlocked();
   const [view,setView]=useState<RepositoryView|null>(null);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
@@ -40,7 +42,7 @@ export function RepositoryPanel({projectId,gateway,active,revalidation,withheld}
         if(read!==sequence.current)return;
         setView(value);setLoadedVersion(revalidation);setLoading(false);setFailed(false);
         followPending(value);
-        if(active&&value?.refreshAllowed&&!automatic.current&&!refreshJob.current){
+        if(active&&!participationBlocked&&value?.refreshAllowed&&!automatic.current&&!refreshJob.current){
           const job=new AbortController();refreshJob.current=job;automatic.current=true;setBusy(true);
           // A visibility/auth read must not cancel the provider result and retain a stale link.
           async function refresh():Promise<void>{
@@ -59,7 +61,7 @@ export function RepositoryPanel({projectId,gateway,active,revalidation,withheld}
       finally{if(!controller.signal.aborted&&read===sequence.current)setLoading(false);}
     }
     void load();return()=>{controller.abort();};
-  },[projectId,gateway,active,attempt,revalidation]);
+  },[projectId,gateway,active,attempt,revalidation,participationBlocked]);
   const snapshot=withheld&&loadedVersion!==revalidation?null:view?.snapshot??null;
   const stale=failed||pendingExpired||view?.status==='stale';
   const unconfirmed=pendingExpired||(failed&&view?.refreshPending===true);
@@ -71,13 +73,14 @@ export function RepositoryPanel({projectId,gateway,active,revalidation,withheld}
       <dl><dt>Primary language</dt><dd>{snapshot.language??'Not available'}</dd><dt>GitHub stars</dt><dd>{snapshot.stars.toLocaleString()}</dd><dt>Last push</dt><dd>{snapshot.pushedAt?<time dateTime={snapshot.pushedAt}>{new Date(snapshot.pushedAt).toLocaleString()}</time>:'Not available'}</dd></dl>
       {view?.checkedAt&&<p>Last checked <time dateTime={view.checkedAt}>{new Date(view.checkedAt).toLocaleString()}</time></p>}
       <a className="button button-secondary" href={snapshot.canonicalUrl} target="_blank" rel="noopener noreferrer">View on GitHub</a>
+      <a className="text-link" href={snapshot.canonicalUrl} target="_blank" rel="noopener noreferrer">★ {snapshot.stars.toLocaleString()} GitHub {snapshot.stars === 1 ? 'star' : 'stars'} · Star on GitHub <span aria-hidden="true">↗</span></a>
       <p>Public metadata does not establish authorship. You can star the repository on GitHub yourself.</p>
     </>:<p role="status">Repository metadata is unavailable. No star count is assumed.</p>}
     {(busy||(view?.refreshPending&&!unconfirmed))&&<p role="status">Checking GitHub…</p>}
     {unconfirmed&&<p role="status">Refresh could not be confirmed. Retry metadata to check the saved result.</p>}
     {failed&&!snapshot&&(!view||view.status==='unavailable')&&<p role="alert">Repository metadata could not be loaded.</p>}
     {(failed||pendingExpired)&&<button type="button" className="button button-secondary" disabled={busy||loading} onClick={()=>{automatic.current=true;setLoading(true);setFailed(false);setAttempt(value=>value+1);}}>Retry metadata</button>}
-    {active&&view?.refreshAllowed&&<button type="button" className="button button-secondary" disabled={busy} onClick={()=>{automatic.current=false;setLoading(true);setFailed(false);setAttempt(value=>value+1);}}>Refresh repository</button>}
+    {active&&view?.refreshAllowed&&<button type="button" className="button button-secondary" disabled={busy||participationBlocked} onClick={()=>{automatic.current=false;setLoading(true);setFailed(false);setAttempt(value=>value+1);}}>Refresh repository</button>}
     {!active&&view?.refreshAllowed&&<p>Sign in to request a bounded refresh.</p>}
     {view?.nextRefreshAt&&!view.refreshAllowed&&view.status!=='identity_mismatch'&&<p>Refresh available after <time dateTime={view.nextRefreshAt}>{new Date(view.nextRefreshAt).toLocaleString()}</time>.</p>}
   </section>;

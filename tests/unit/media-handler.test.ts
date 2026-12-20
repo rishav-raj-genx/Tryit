@@ -83,3 +83,38 @@ it('the HTTP adapter uses server credentials and an unchangeable 60-second expir
  expect(requests[0]?.body).toBe('{"expiresIn":60}');expect(new Headers(requests[0]?.headers).get('authorization')).toBe('Bearer server-only-fixture');
  expect(() => createMediaBackend({ ...config, storageUrl: 'http://untrusted.invalid' })).toThrow();
 });
+
+it('media preflight admits the public application key header without admitting another origin', async () => {
+ const fixture = setup(); const handler = createMediaHandler('media-access', fixture.backend, config);
+ const request = (origin: string): Request => new Request('http://127.0.0.1/media-access', { method: 'OPTIONS', headers: { origin, 'access-control-request-method': 'GET', 'access-control-request-headers': 'apikey,authorization' } });
+ const response = await handler(request(config.allowedOrigin));
+ expect(response.status).toBe(204);
+ expect(response.headers.get('access-control-allow-headers')?.split(',')).toContain('apikey');
+ expect((await handler(request('https://untrusted.invalid'))).status).toBe(403);
+});
+
+it('opaque cleanup service keys use apikey and cannot be replaced by a public key or member token', async () => {
+ const fixture = setup(); const serviceKey = 'sb_secret_fixture';
+ const handler = createMediaHandler('cleanup-images', fixture.backend, { ...config, serviceKey });
+ const call = (headers: Readonly<Record<string, string>>): Promise<Response> => handler(new Request('http://127.0.0.1/cleanup-images', { method: 'POST', headers }));
+ expect((await call({ apikey: serviceKey })).status).toBe(200);
+ expect((await call({ apikey: 'sb_publishable_fixture' })).status).toBe(403);
+ expect((await call({ Authorization: 'Bearer fixture-owner' })).status).toBe(403);
+ expect((await call({ Authorization: 'Bearer ' + serviceKey })).status).toBe(403);
+});
+
+it('a confirmed maintenance pause returns a bounded reason and preserves already-ready retry acknowledgements', async () => {
+ const fixture=setup();
+ const backend:MediaBackend={...fixture.backend,rpc:(name:string,input:Readonly<Record<string,unknown>>,token?:string):Promise<unknown>=>name==='claim_project_image'?Promise.reject(new MediaError(503,true)):fixture.backend.rpc(name,input,token)};
+ const handler=createMediaHandler('process-image',backend,config);
+ const paused=await handler(upload());
+ expect(paused.status).toBe(503);
+ expect(await paused.json()).toEqual({error:'participation_paused'});
+ expect(fixture.state.puts).toBe(0);
+ expect(fixture.state.ready).toBe(false);
+ fixture.state.ready=true;
+ const reconciled=await handler(upload());
+ expect(reconciled.status).toBe(200);
+ expect(await reconciled.json()).toMatchObject({imageId:image,status:'ready'});
+ expect(fixture.state.puts).toBe(0);
+});

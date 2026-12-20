@@ -3,7 +3,8 @@ export interface ScreenshotReservation { readonly imageId: string; readonly stat
 export type ScreenshotVariant = 'display' | 'thumbnail';
 export class MediaError extends Error {
  readonly status: 400 | 403 | 409 | 429 | 503;
- constructor(status: 400 | 403 | 409 | 429 | 503) { super('Screenshot request could not be completed.'); this.name = 'MediaError'; this.status = status; }
+ readonly participationPaused: boolean;
+ constructor(status: 400 | 403 | 409 | 429 | 503, participationPaused: boolean = false) { super('Screenshot request could not be completed.'); this.name = 'MediaError'; this.status = status; this.participationPaused = participationPaused; }
 }
 export function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
 export function uuid(value: unknown): value is string { return typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value); }

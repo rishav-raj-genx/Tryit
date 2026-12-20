@@ -91,7 +91,7 @@ test('guest deep links show distinct same-name profiles and trusted GitHub ident
 
 test('owner editing validates Unicode boundaries and escapes HTML without changing trusted identity or Auth', async ({ page, context }) => {
   const fixture = await setup(context, true);
-  await page.goto('/'); await expect(page.getByText(`GitHub ID ${firstId}`, { exact: true })).toBeVisible();
+  await page.goto('/profile'); await expect(page.getByText(`GitHub ID ${firstId}`, { exact: true })).toBeVisible();
   expect(fixture.ownReads).toBe(0);
   await page.getByRole('region', { name: 'Your account' }).getByRole('link', { name: 'Shared fixture name' }).click();
   const main = page.getByRole('main');

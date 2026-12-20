@@ -1,3 +1,4 @@
+import { useParticipationBlocked } from '../operations/context';
 import {ReportAction} from '../reports/Reports';
 import { feedDestination } from '../projects/navigation';
 import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react';
@@ -19,6 +20,7 @@ function CommentItem({ item, disabled, onEdit, onDelete, onReply }: ItemProps) {
   </article>;
 }
 export function Comments({ projectId, gateway, member, makerUsername, threadId }: CommentsProps) {
+  const participationBlocked = useParticipationBlocked();
   const navigate = useNavigate();
   const location = useLocation();
   const focusedThread = useRef<string | null>(null);
@@ -87,10 +89,10 @@ export function Comments({ projectId, gateway, member, makerUsername, threadId }
       <button type="button" className="button button-secondary" disabled={blocked} onClick={() => { setBody(value => value + (value && !/\s$/.test(value) ? ' ' : '') + '@' + makerUsername + ' '); setMakerTag(makerUsername); textarea.current?.focus(); }}>Tag maker @{makerUsername}</button>
       {makerTag && <button type="button" className="text-link" disabled={blocked} onClick={() => { setBody(value => value.replace(new RegExp(`(^|\\s)@${makerTag}(?=$|[\\s,.!?;:)])`, 'gi'), '$1').trim()); setMakerTag(null); }}>Clear maker tag</button>}
       {replyUnavailable && <p role="alert">The reply parent is unavailable on this page. Your draft is kept; return to it or cancel the reply.</p>}
-      <div className="feedback-actions"><button className="button button-primary" disabled={blocked || read.kind !== 'ready' || replyUnavailable || !body.trim() || feedbackLength(body) > 2000}>{write.busy ? 'Saving feedback…' : composer.kind === 'edit' ? 'Save feedback edit' : composer.parentId ? 'Post reply' : 'Post feedback'}</button>
+      <div className="feedback-actions"><button className="button button-primary" disabled={blocked || participationBlocked || read.kind !== 'ready' || replyUnavailable || !body.trim() || feedbackLength(body) > 2000}>{write.busy ? 'Saving feedback…' : composer.kind === 'edit' ? 'Save feedback edit' : composer.parentId ? 'Post reply' : 'Post feedback'}</button>
         <button type="button" className="button button-secondary" disabled={blocked} onClick={() => { setBody(''); setMakerTag(null); setComposer(fresh()); setDeleting(null); setNotice('Draft cancelled.'); }}>Cancel draft</button></div>
       {write.issue === 'conflict' && composer.kind === 'edit' && latest?.canEdit && <button type="button" className="button button-secondary" onClick={() => { setComposer({ kind: 'edit', commentId: latest.commentId, revision: latest.revision }); setNotice('Current revision selected. Your draft is kept; review the saved text below before applying it.'); }}>Use latest revision with my draft</button>}
-    </form> : <p>Continue with GitHub above to leave feedback or reply.</p>}
+    </form> : <p><Link to={`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`}>Sign in with GitHub</Link> to leave feedback or reply.</p>}
     <p role="status" aria-live="polite">{write.busy ? 'Saving feedback…' : notice}</p>
     {write.issue && <p role="alert">{errorText[write.issue]}</p>}
     {write.uncertain && <button className="button button-secondary" disabled={write.busy} onClick={() => { const input = pending.current; if (input && writer.current) void writer.current.retry().then(result => { if (result) accept(input, result); }); }}>Retry same feedback submission</button>}

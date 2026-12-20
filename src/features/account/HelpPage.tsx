@@ -50,11 +50,14 @@ export function HelpPage({ auth, gateway }: HelpProps) {
   const state = useSyncExternalStore(auth.subscribe, auth.snapshot);
   const key = state.kind === 'account' ? (state.account.status === 'active' ? `${state.account.profile.githubId}:${state.account.status}` : `${state.account.githubId ?? state.account.status}:${state.account.status}`) : state.kind;
   return (
-    <article className="profile-page prose"><h1>Account recovery and help</h1>
+    <article className="profile-page prose"><p className="eyebrow">Using Tryit</p><h1>Help</h1>
+      <section aria-labelledby="about-tryit"><h2 id="about-tryit">About Tryit</h2><p>Make something. Let people try it. Tryit is a place to discover projects and give their makers useful feedback.</p><p>Makers host their products elsewhere. Tryit brings the listings and conversations together. Open a demo, explain what you tried, and tell the maker where you got stuck.</p></section>
+      <h2>Publish and get feedback</h2><p>Save a private draft, add your live demo and public GitHub repository, then preview and publish. Screenshots are optional. Votes and accounts that clicked Try live measure activity on Tryit, not external product users or signups.</p><p><Link to="/submit">Publish a project</Link> · <Link to="/">Explore projects</Link> · <Link to="/rules">Community rules</Link></p>
+      <h2>Account recovery and support</h2>
       <p><Link to="/account/actions">Your private action notices and review requests</Link> work while your account is restricted. <Link to="/contact">Contact and response coverage</Link>.</p><h2>Lost access to GitHub?</h2><p>Recover the same GitHub account to regain access to Tryit. Account ownership follows the stable GitHub account ID.</p>
       <p><a href="https://docs.github.com/en/authentication/securing-your-account-with-two-factor-authentication-2fa/recovering-your-account-if-you-lose-your-2fa-credentials" target="_blank" rel="noopener noreferrer">GitHub account recovery guide</a> · <a href="https://github.com/password_reset" target="_blank" rel="noopener noreferrer">GitHub password recovery</a></p>
       <p><Link to="/settings">Account privacy, sessions and closure</Link> remain available to signed-in restricted accounts.</p>
-      {state.kind==='account' && gateway ? <AccountRequestForm key={key} gateway={gateway} /> : <p>Use Continue with GitHub to access private account requests. Public browsing and the recovery guide remain available.</p>}
+      {state.kind==='account' && gateway ? <AccountRequestForm key={key} gateway={gateway} /> : <p><Link to="/sign-in?next=%2Fhelp">Sign in with GitHub</Link> to access private account requests. Public browsing and the recovery guide remain available.</p>}
     </article>
   );
 }

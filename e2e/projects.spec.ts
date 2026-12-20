@@ -1,3 +1,6 @@
+import { imageFixture } from '../scripts/media-fixtures';
+import { inspectImage } from '../supabase/functions/_shared/image-input';
+import { processImage } from '../supabase/functions/_shared/image-codec';
 import { test, expect, type Page } from './fixtures';
 import { project, setupProjects } from './projects-fixture';
 import AxeBuilder from '@axe-core/playwright';
@@ -80,8 +83,8 @@ test('recent keyset pages, server filters, detail back scroll, focus and hidden 
   await title.scrollIntoViewIfNeeded();
   const scroll = await page.evaluate(() => window.scrollY);
   await title.click();
-  await expect(page.getByRole('heading', { name: 'Project 08', exact: true })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'View on GitHub' })).toHaveAttribute('rel', 'noopener noreferrer');
+  await expect(page.getByRole('heading', { name: 'Project 08', exact: true, level: 1 })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'View on GitHub', exact: true })).toHaveAttribute('rel', 'noopener noreferrer');
   await page.getByRole('link', { name: '← Back to projects' }).click();
   await expect(page).toHaveURL('/?q=Project&tag=ts');
   await expect(page.locator('.project-card')).toHaveCount(20);
@@ -109,7 +112,7 @@ test('upload progress, failed retry, checked image preview and removal', async (
   await page.goto('/submit?new=1');
   await fillProject(page);
   await save(page);
-  await page.getByLabel('Screenshot file', { exact: true }).setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from('synthetic image input') });
+  await page.getByLabel('Screenshot file', { exact: true }).setInputFiles({ name: 'fixture.png', mimeType: 'image/png', buffer: Buffer.from(imageFixture('png').bytes) });
   await page.getByLabel('Screenshot alt text', { exact: true }).fill('Synthetic first screenshot');
   let release: () => void = () => { throw new Error('Upload wait not initialized.'); };
   fixture.uploadWait = new Promise<void>(resolve => { release = resolve; });
@@ -191,8 +194,63 @@ test('demo return preserves filters and position; ordered images and explicit re
  const latest={...project(13),firstPublishedAt:'2026-12-15T04:00:00.123456Z'};fixture.rows.set(latest.projectId,latest);await page.getByRole('button',{name:'Refresh recent projects',exact:true}).click();await expect(page.locator('.project-card h3').first()).toHaveText('Project 13');await expect(page.getByRole('button',{name:/vote|feedback|Top/i})).toHaveCount(0);
 });
 
-test('browser reload and sign-out protect unsaved fields; delete requires explicit confirmation',async({page,context})=>{
+test('browser reload and profile navigation protect unsaved fields; delete requires explicit confirmation',async({page,context})=>{
  const fixture=await setupProjects(context);await page.goto('/submit?new=1');await fillProject(page);const prompt=page.waitForEvent('dialog');const reload=page.evaluate(()=>{window.location.reload();}).then(()=>null,(error:unknown)=>error);const dialog=await prompt;expect(dialog.type()).toBe('beforeunload');await dialog.dismiss();expect(await reload).toBeNull();await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Local draft');
- const signOutPrompt=page.waitForEvent('dialog');const clickSignOut=page.getByRole('button',{name:'Sign out',exact:true}).click();const confirmation=await signOutPrompt;expect(confirmation.message()).toContain('Discard your unsaved');await confirmation.dismiss();await clickSignOut;await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Local draft');
+ await page.getByRole('link',{name:'Profile',exact:true}).click();await expect(page.getByRole('dialog')).toBeVisible();await page.getByRole('button',{name:'Keep editing',exact:true}).click();await expect(page.getByLabel('Title',{exact:true})).toHaveValue('Local draft');
  await save(page);await page.getByRole('button',{name:'Delete project',exact:true}).click();await expect(page.getByRole('button',{name:'Confirm deletion',exact:true})).toBeDisabled();await page.getByLabel('Type DELETE',{exact:true}).fill('DELETE');await page.getByRole('button',{name:'Confirm deletion',exact:true}).click();await expect(page).toHaveURL('/submit');expect([...fixture.rows.values()][0]?.state).toBe('deleted');await expect(page.getByRole('link',{name:'Local draft',exact:true})).toHaveCount(0);
+});
+
+
+test('retina screenshot is resized within server limits and can be published', async ({ page, context }) => {
+  const fixture = await setupProjects(context);
+  fixture.verifier = true;
+  await page.addInitScript(() => {
+    const original: unknown = Object.getOwnPropertyDescriptor(XMLHttpRequest.prototype, 'send')?.value;
+    if (typeof original !== 'function') throw new Error('Upload observer unavailable.');
+    XMLHttpRequest.prototype.send = function (this: XMLHttpRequest, body?: Document | XMLHttpRequestBodyInit | null): void {
+      if (body instanceof FormData) {
+        const image = body.get('image');
+        if (image instanceof File) Object.defineProperty(window, 'fixtureScreenshot', { configurable: true, value: image.arrayBuffer().then(bytes => ({ bytes: Array.from(new Uint8Array(bytes)), type: image.type })) });
+      }
+      Reflect.apply(original, this, [body]);
+    };
+  });
+  await page.goto('/submit?new=1');
+  await fillProject(page);
+  await save(page);
+  await page.getByLabel('Screenshot file', { exact: true }).setInputFiles({ name: 'retina.png', mimeType: 'image/png', buffer: Buffer.from(imageFixture('png', 2940, 1912).bytes) });
+  await page.getByLabel('Screenshot alt text', { exact: true }).fill('Synthetic project screenshot');
+  await page.getByRole('button', { name: 'Upload screenshot', exact: true }).click();
+  await expect(page.getByText('Screenshot saved.', { exact: true })).toBeVisible();
+  const uploaded = await page.evaluate(async (): Promise<{ readonly bytes: readonly number[]; readonly type: string }> => {
+    const value: unknown = Reflect.get(window, 'fixtureScreenshot');
+    if (!(value instanceof Promise)) throw new Error('Upload not observed.');
+    return await value as { readonly bytes: readonly number[]; readonly type: string };
+  });
+  const bytes = new Uint8Array(uploaded.bytes);
+  const checked = inspectImage(bytes, uploaded.type);
+  expect(checked.width).toBe(1920);
+  expect(checked.width * checked.height).toBeLessThanOrEqual(4_000_000);
+  expect(bytes.length).toBeLessThanOrEqual(2_000_000);
+  expect(processImage(bytes, uploaded.type).display.bytes.length).toBeLessThanOrEqual(180_000);
+  await page.getByRole('checkbox', { name: 'I confirm I have the right to share this work.' }).check();
+  await page.getByRole('button', { name: 'Publish project', exact: true }).click();
+  await expect(page).toHaveURL(/\/p\/[0-9a-f-]+$/);
+  expect([...fixture.rows.values()][0]?.state).toBe('published');
+});
+
+test('invalid screenshot is explained before upload and does not discard the draft', async ({ page, context }) => {
+  const fixture = await setupProjects(context);
+  await page.goto('/submit?new=1');
+  await fillProject(page);
+  await save(page);
+  await page.getByLabel('Screenshot file', { exact: true }).setInputFiles({ name: 'invalid.png', mimeType: 'image/png', buffer: Buffer.from('invalid bytes') });
+  await page.getByLabel('Screenshot alt text', { exact: true }).fill('Synthetic invalid screenshot');
+  await page.getByRole('button', { name: 'Upload screenshot', exact: true }).click();
+  await expect(page.getByRole('alert')).toHaveText('Choose a valid, nonanimated JPEG, PNG or WebP up to 2 MB and 16 megapixels.');
+  expect(fixture.uploadCalls).toBe(0);
+  await expect(page.getByLabel('Title', { exact: true })).toHaveValue('Local draft');
+  await page.getByRole('button', { name: 'Clear selected screenshot', exact: true }).click();
+  await page.getByRole('checkbox', { name: 'I confirm I have the right to share this work.' }).check();
+  await expect(page.getByRole('button', { name: 'Publish project', exact: true })).toBeEnabled();
 });

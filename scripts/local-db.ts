@@ -148,12 +148,22 @@ try {
         migrateAuth(target);
         await migrateStorage({ root, docker: (args, input) => docker(target, args, input), sql: (text) => sql(target, text) });
         cli(target, ['migration', 'up', '--local']);
-        for (const file of ['foundation.test.sql', 'identity.test.sql', 'profiles.test.sql', 'lifecycle.test.sql', 'identity-closeout.test.sql', 'projects.test.sql', 'screenshots.test.sql', 'discovery.test.sql', 'discovery-scale.test.sql', 'repositories.test.sql', 'repository-projects.test.sql', 'engagement.test.sql', 'comments.test.sql', 'notifications.test.sql', 'community.test.sql', 'reports.test.sql', 'moderation.test.sql', 'closure.test.sql']) {
-          const tap = sql(target, readFileSync(join(root, 'supabase/tests', file), 'utf8'), file === 'identity.test.sql' ? 'supabase_admin' : 'postgres');
+        for (const file of ['foundation.test.sql', 'identity.test.sql', 'profiles.test.sql', 'lifecycle.test.sql', 'identity-closeout.test.sql', 'projects.test.sql', 'screenshots.test.sql', 'discovery.test.sql', 'discovery-scale.test.sql', 'repositories.test.sql', 'repository-projects.test.sql', 'engagement.test.sql', 'comments.test.sql', 'notifications.test.sql', 'community.test.sql', 'reports.test.sql', 'moderation.test.sql', 'closure.test.sql', 'rankings.test.sql', 'recognition.test.sql', 'ranking-fairness.test.sql', 'ranking-performance.sql', 'moderation-rankings.test.sql', 'operating-controls.test.sql']) {
+          const tap = sql(target, readFileSync(join(root, 'supabase/tests', file), 'utf8'), ['identity.test.sql', 'ranking-fairness.test.sql'].includes(file) ? 'supabase_admin' : 'postgres');
           process.stdout.write(tap);
           assertCompleteTap(tap);
         }
+        const { runRankingOracleChecks } = await import('./ranking-oracle-checks.ts');
+        runRankingOracleChecks({ sql: (text) => sql(target, text) });
         const execute = promisify(execFile);
+        const { runOperatingChecks } = await import('./operating-db-checks.ts');
+        await runOperatingChecks({ sql: (text) => sql(target, text), parallelSql: async (text) => {
+          const result = await execute('docker', ['--host', `unix://${target.socket}`, 'exec', containerName, 'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'postgres', '-d', 'postgres', '-At', '-c', text], { encoding: 'utf8', env: runtimeEnv(target), timeout: 30_000 });
+          return result.stdout;
+        }, untrustedSql: async (text) => {
+          const result = await execute('docker', ['--host', `unix://${target.socket}`, 'exec', '-e', 'PGPASSWORD=postgres', containerName, 'psql', '-h', '127.0.0.1', '-X', '-v', 'ON_ERROR_STOP=1', '-U', 'authenticator', '-d', 'postgres', '-At', '-c', text], { encoding: 'utf8', env: runtimeEnv(target), timeout: 30_000 });
+          return result.stdout;
+        } });
         await runIdentityChecks({ root, image: authImage,
           logs: async (name) => {
             const result = await execute('docker', ['--host', `unix://${target.socket}`, 'logs', name], { encoding: 'utf8', env: runtimeEnv(target), timeout: 10_000 });
@@ -215,6 +225,7 @@ try {
         if (sql(target, "select string_agg(table_name||':'||table_type,',' order by table_name) from information_schema.tables where table_schema='public';").trim() !== 'profiles:BASE TABLE,project_listings:VIEW,project_screenshots:VIEW') throw new Error('Test fixture escaped rollback.');
         if (sql(target, 'select (select count(*) from private.projects)+(select count(*) from private.project_requests);').trim() !== '0') throw new Error('Project fixture escaped cleanup.');
         if(sql(target,'select (select count(*) from private.action_notices)+(select count(*) from private.action_reviews)+(select count(*) from private.retention_holds)+(select count(*) from private.moderation_events)+(select count(*) from private.moderation_restrictions)+(select count(*) from private.report_cases)+(select count(*) from private.report_receipts)+(select count(*) from private.repository_jobs);').trim()!=='0')throw new Error('Safety/review/repository fixture escaped cleanup.');
+        if(sql(target,"select (select count(*) from private.operating_events)=0 and (select count(*) from private.operating_controls where singleton and not participation_paused and revision=0)=1;").trim()!=='t')throw new Error('Operating fixture escaped cleanup.');
         process.stdout.write('Migration replay, negative access fixture, rollback and generated-type parity passed.\n');
       } else throw new Error('Unknown database command.');
     }

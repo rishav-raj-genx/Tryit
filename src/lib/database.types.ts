@@ -76,6 +76,9 @@ isOneToOne: false
 "admit_repository":
 { Args: { "input": Json }; Returns: string
                            },
+"assert_media_writes_open":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "claim_image_cleanup":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -115,6 +118,15 @@ isOneToOne: false
 "get_inbox_unread":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
+"get_maker_rankings":
+{ Args: { "input": Json }; Returns: Json
+                           },
+"get_maker_recognition":
+{ Args: { "input": Json }; Returns: Json
+                           },
+"get_operating_status":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "get_own_profile":
 { Args: Record<PropertyKey, never>; Returns: Json
                            },
@@ -126,6 +138,9 @@ isOneToOne: false
                            },
 "get_project_engagement":
 { Args: { "project_id": string }; Returns: Json
+                           },
+"get_project_rankings":
+{ Args: { "input": Json }; Returns: Json
                            },
 "get_project_repository":
 { Args: { "project_id": string }; Returns: Json

@@ -13,6 +13,7 @@ export function buildMedia(): { readonly directory: string; readonly bytes: numb
  mkdirSync(directory, { recursive: true });writeFileSync(marker, '{"purpose":"tryit-generated-media-bundle"}\n');
  cpSync(join(root, 'supabase/functions'), join(directory, 'functions'), { recursive: true });
  cpSync(join(root,'src/features/reports/contracts.ts'),join(directory,'functions/_shared/report-contracts.ts'));
+ cpSync(join(root,'src/lib/image-input.ts'),join(directory,'functions/_shared/image-input.ts'));
  const vendor = join(directory, 'functions/_shared/vendor');const photon = realpathSync(join(root, 'node_modules/@cf-wasm/photon'));const output = join(vendor, 'photon');mkdirSync(join(output, 'lib'), { recursive: true });
  for (const file of ['others.js', 'photon.js', 'lib/photon_rs.js', 'lib/photon_rs_bg.wasm']) {
   const body = readFileSync(join(photon, 'dist', file));writeFileSync(join(output, file), body);

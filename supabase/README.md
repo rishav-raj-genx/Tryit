@@ -1,5 +1,15 @@
-# Disposable local SQL foundation
+# Supabase development
 
-This directory contains the canonical TOML, M01/M02 migrations, rollback-only SQL fixtures and value-free env example. CLI state and actual env files are ignored. Auth/API remain disabled in the canonical TOML. Guarded tests temporarily run the pinned Auth migration/policy subset, then remove it; the activation overlay is an example only. Public profiles contain only the display name and trusted GitHub ID/username; private mappings/status/roles have no client grants.
+The migrations define GitHub-backed identity, listings, feedback, moderation, rankings and access policies. Edge Functions handle repository metadata, screenshots and safety reports. Keep private credentials out of version control.
 
-Use the pinned `pnpm db:prepare`, `pnpm db:start`, `pnpm db:test` and `pnpm db:types` wrappers from the checkout root. Never link this test target or run a raw destructive command. See [foundation prerequisites and recovery](../docs/foundation.md) and [P1 evidence](../docs/audits/P1.md#checkpoint-1c).
+## Local database checks
+
+Use a dedicated disposable Docker environment and the pinned tooling from the [repository root](../README.md). The local configuration disables public services by default. The test harness uses synthetic data and temporary services.
+
+```sh
+pnpm db:prepare
+pnpm db:start
+pnpm db:test
+```
+
+Use `pnpm db:types` to regenerate database types after a schema change. Never link the disposable target to a hosted database or use a real project for reset tests.

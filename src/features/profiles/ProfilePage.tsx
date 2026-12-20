@@ -1,3 +1,5 @@
+import { lazy, Suspense } from 'react';
+const ProfileRecognition = lazy(() => import('../recognition/ProfileRecognition'));
 import { ProjectList } from '../projects/ProjectList';
 import type { ProjectGateway } from '../projects/queries';
 import { useEffect, useState, useSyncExternalStore } from 'react';
@@ -7,10 +9,10 @@ import type { PublicProfile } from '../auth/contracts';
 import { validGithubId, type ProfileGateway } from './contracts';
 
 interface ProfilePageProps { readonly auth: AuthController; readonly gateway: ProfileGateway | null;readonly projects:ProjectGateway|null }
-interface ProfileReaderProps { readonly githubId: string; readonly gateway: ProfileGateway; readonly isOwner: boolean }
+interface ProfileReaderProps { readonly githubId: string; readonly gateway: ProfileGateway; readonly isOwner: boolean; readonly auth: AuthController; readonly projects: ProjectGateway | null }
 type ProfileLoad = { readonly kind: 'loading' } | { readonly kind: 'error' } | { readonly kind: 'missing' } | { readonly kind: 'ready'; readonly profile: PublicProfile };
 
-function ProfileReader({ githubId, gateway, isOwner }: ProfileReaderProps) {
+function ProfileReader({ githubId, gateway, isOwner, auth, projects }: ProfileReaderProps) {
   const [state, setState] = useState<ProfileLoad>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
@@ -46,6 +48,7 @@ function ProfileReader({ githubId, gateway, isOwner }: ProfileReaderProps) {
       </dl>
       <p className="profile-note">Display names can be shared. The GitHub account ID identifies this maker.</p>
       {isOwner && <Link className="button button-secondary" to="/settings">Edit display name</Link>}
+      <Suspense fallback={<p role="status">Loading recognition…</p>}><ProfileRecognition githubId={githubId} isOwner={isOwner} gateway={projects} auth={auth}/></Suspense>
     </article>
   );
 }
@@ -55,5 +58,5 @@ export function ProfilePage({ auth, gateway, projects }: ProfilePageProps) {
   if (!validGithubId(githubId)) return <div className="prose"><h1>Profile not found</h1><Link to="/">Browse projects</Link></div>;
   if (!gateway) return <div className="prose"><h1>Profile unavailable</h1><p>Profiles are unavailable in this environment.</p><Link to="/">Browse projects</Link></div>;
   const isOwner = state.kind === 'account' && state.account.status === 'active' && state.account.profile.githubId === githubId;
-  return <><ProfileReader key={githubId} githubId={githubId} gateway={gateway} isOwner={isOwner} /><section aria-label="Maker projects"><h2>Projects by this maker</h2><ProjectList key={githubId} maker={githubId} gateway={projects} auth={auth}/></section></>;
+  return <><ProfileReader key={githubId} githubId={githubId} gateway={gateway} isOwner={isOwner} auth={auth} projects={projects}/><section aria-label="Maker projects"><h2>Projects by this maker</h2><ProjectList key={githubId} maker={githubId} gateway={projects} auth={auth}/></section></>;
 }

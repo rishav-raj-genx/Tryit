@@ -50,7 +50,10 @@ function InboxSession({ active,gateway,navigation,inside,children }: SessionProp
  return <InboxContext value={{active,state:current,busy:active && !!gateway && !current.count && !current.error,marking,markError,cursor,refresh,page:(point)=>{setState({key:'',count:null,page:null,error:false});setCursor(point);},mark}}>{children}</InboxContext>;
 }
 function useInbox(): InboxContextValue { const value=useContext(InboxContext);if (!value) throw new Error('Inbox provider missing.');return value; }
-export function InboxLink() { const inbox=useInbox();const location=useLocation();return inbox.active ? <NavLink to="/inbox" state={{fromFeed:feedDestination(location.state)}}>Inbox{inbox.state.count ? ` (${String(inbox.state.count.unread)} unread)` : ''}</NavLink> : null; }
+export function InboxLink() {
+ const inbox=useInbox(); const location=useLocation(); const unread=inbox.state.count?.unread;
+ return inbox.active ? <NavLink to="/inbox" aria-label={unread === undefined ? 'Inbox' : `Inbox (${String(unread)} unread)`} state={{fromFeed:feedDestination(location.state)}}>Inbox{unread !== undefined && unread > 0 && <span className="unread-badge" aria-hidden="true">{unread > 99 ? '99+' : unread}</span>}</NavLink> : null;
+}
 function time(value: string): string { return new Date(value).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',dateStyle:'medium',timeStyle:'short'}); }
 export function InboxPageView() {
  const inbox=useInbox();const page=inbox.state.page;const location=useLocation();

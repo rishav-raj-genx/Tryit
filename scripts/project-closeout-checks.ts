@@ -60,7 +60,7 @@ export async function runProjectCloseoutChecks(options: CloseoutOptions): Promis
   await competing.getByLabel('Screenshot file', { exact: true }).setInputFiles({ name: 'fixture.png', mimeType: sample.mime, buffer: Buffer.from(sample.bytes) });
   await competing.getByLabel('Screenshot alt text', { exact: true }).fill('Stale upload');
   await competing.getByRole('button', { name: 'Upload screenshot', exact: true }).click();
-  await expect(competing.getByRole('alert').filter({ hasText: /Screenshot upload could not be confirmed/ })).toBeVisible();
+  await expect(competing.getByRole('alert').filter({ hasText: /The saved project changed/ })).toBeVisible();
   assert(sql(`select count(*) from private.project_images where project_id='${projectId}' and status='ready';`).trim() === '1', 'Stale upload adopted another text revision.');
   await competing.setViewportSize({ width: 320, height: 844 });
   await competing.screenshot({ path: evidence + '/concurrent-owner-320.png', fullPage: true });
@@ -98,7 +98,7 @@ export async function runProjectCloseoutChecks(options: CloseoutOptions): Promis
   await editor.getByLabel('Screenshot file', { exact: true }).setInputFiles({ name: 'malicious.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('<svg onload="window.closeoutXss=true"/>') });
   await editor.getByLabel('Screenshot alt text', { exact: true }).fill('Rejected active content');
   await editor.getByRole('button', { name: 'Upload screenshot', exact: true }).click();
-  await expect(editor.getByRole('alert').filter({ hasText: /Screenshot upload could not be confirmed/ })).toBeVisible();
+  await expect(editor.getByRole('alert').filter({ hasText: /Choose a valid, nonanimated JPEG, PNG or WebP/ })).toBeVisible();
   assert(sql(`select count(*) from private.project_images where project_id='${projectId}' and status='ready';`).trim() === '2', 'Malicious bytes became a ready screenshot.');
   await editor.getByRole('button', { name: 'Clear selected screenshot' }).click();
   try {

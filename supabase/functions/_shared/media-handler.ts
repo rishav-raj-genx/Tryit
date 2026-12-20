@@ -1,4 +1,5 @@
 import { ImageInputError, MAX_IMAGE_BYTES } from './image-input.ts';
+import { isServiceRequest } from './service-headers.ts';
 import { processImage } from './image-codec.ts';
 import { cleanupImages, type MediaBackend, type MediaConfiguration } from './media-backend.ts';
 import { MediaError, isRecord, objectPath, parseReservation, parseScreenshotInput, uuid } from './media-contracts.ts';
@@ -25,7 +26,7 @@ export function createMediaHandler(route: MediaRoute, backend: MediaBackend, con
  return async (request: Request): Promise<Response> => {
   const headers = { 'cache-control': 'private, no-store', 'access-control-allow-origin': config.allowedOrigin, 'vary': 'Origin', 'x-content-type-options': 'nosniff' };
   if (request.headers.has('origin') && request.headers.get('origin') !== config.allowedOrigin) return Response.json({ error: 'media_denied' }, { status: 403, headers });
-  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'authorization,content-type' } });
+  if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...headers, 'access-control-allow-methods': 'GET,POST,DELETE,OPTIONS', 'access-control-allow-headers': 'authorization,apikey,content-type' } });
   let reservationId: string | null = null; let claimed = false; let acquired = false;
   try {
    if (route === 'process-image') {
@@ -53,7 +54,7 @@ export function createMediaHandler(route: MediaRoute, backend: MediaBackend, con
     return Response.json(result, { headers });
    }
    if (route === 'cleanup-images') {
-    if (request.method !== 'POST' || authorization(request) !== config.serviceKey) throw new MediaError(403);
+    if (request.method !== 'POST' || !isServiceRequest(request, config.serviceKey)) throw new MediaError(403);
     await cleanupImages(backend); return Response.json({ cleaned: true }, { headers });
    }
    if (request.method === 'DELETE') {
@@ -78,6 +79,7 @@ export function createMediaHandler(route: MediaRoute, backend: MediaBackend, con
     catch { return Response.json({ error: 'media_unavailable_cleanup_pending' }, { status: 503, headers }); }
    }
    const status = error instanceof MediaError ? error.status : error instanceof ImageInputError || error instanceof SyntaxError || error instanceof TypeError ? 400 : 503;
+   if (error instanceof MediaError && error.participationPaused) return Response.json({error:'participation_paused'},{status:503,headers});
    return Response.json({ error: status === 400 ? 'invalid_screenshot' : status === 403 ? 'media_denied' : status === 409 ? 'revision_conflict' : status === 429 ? 'screenshot_limit' : 'media_unavailable' }, { status, headers });
   } finally { if (acquired) busy = false; }
  };

@@ -54,7 +54,9 @@ export async function setupProjects(context: BrowserContext, member = true, peer
   function listing(row: OwnedProject): ListedProject {
     if (!row.firstPublishedAt)
       throw new Error('Unpublished listing fixture.');
-    return { projectId: row.projectId, title: row.title, tagline: row.tagline, description: row.description, tags: row.tags, liveUrl: row.liveUrl, repositoryUrl: ['inaccessible','identity_mismatch'].includes(fixture.metadata.get(row.projectId)?.status??'')?'':row.repositoryUrl, firstPublishedAt: row.firstPublishedAt, makerGithubId: makerId, makerGithubUsername: profile.githubUsername, makerDisplayName: profile.displayName, images: (fixture.images.get(row.projectId) ?? []).filter(image => image.status === 'ready').map(image => ({ ...image, projectId: row.projectId, position: image.position === 1 ? 1 : image.position === 2 ? 2 : 3, displayWidth: 1, displayHeight: 1, thumbnailWidth: 1, thumbnailHeight: 1 })) };
+    const repository = fixture.metadata.get(row.projectId);
+    const repositorySummary = repository?.snapshot && repository.checkedAt && (repository.status === 'verified' || repository.status === 'stale') ? {stars: repository.snapshot.stars, canonicalUrl: repository.snapshot.canonicalUrl, checkedAt: repository.checkedAt, stale: repository.status === 'stale'} : null;
+    return { repositorySummary, projectId: row.projectId, title: row.title, tagline: row.tagline, description: row.description, tags: row.tags, liveUrl: row.liveUrl, repositoryUrl: ['inaccessible','identity_mismatch'].includes(fixture.metadata.get(row.projectId)?.status??'')?'':row.repositoryUrl, firstPublishedAt: row.firstPublishedAt, makerGithubId: makerId, makerGithubUsername: profile.githubUsername, makerDisplayName: profile.displayName, images: (fixture.images.get(row.projectId) ?? []).filter(image => image.status === 'ready').map(image => ({ ...image, projectId: row.projectId, position: image.position === 1 ? 1 : image.position === 2 ? 2 : 3, displayWidth: 1, displayHeight: 1, thumbnailWidth: 1, thumbnailHeight: 1 })) };
   }
   await context.route(`${origin}/**`, async (route: Route) => {
     const request = route.request();
@@ -66,6 +68,7 @@ export async function setupProjects(context: BrowserContext, member = true, peer
       await route.fulfill({ status: 204, headers });
       return;
     }
+    if (path.endsWith('/get_operating_status')) { await reply({participationPaused:false,message:'',revision:0,changedAt:'2026-12-16T00:00:00Z'}); return; }
     if (path.endsWith('/activate_github_account')) {
       await reply({ status: fixture.status, ...fixture.status === 'active' ? { profile: memberProfile } : {} });
       return;

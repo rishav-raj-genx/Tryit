@@ -12,3 +12,12 @@ supabase/*.bak
 supabase/.temp/
 supabase/.branches/
 .pnpm-store/
+
+# Local handoff and internal records
+/Tryit-Private-Handoff/
+/Tryit-Private-Handoff.zip
+/STATE.md
+/plan.md
+/prompts.md
+/docs/audits/
+/docs/release/

@@ -6,7 +6,7 @@ const row=project(1);
 function metadata(status:RepositoryView['status']='verified'):RepositoryView{return{status,snapshot:status==='inaccessible'||status==='identity_mismatch'||status==='unavailable'?null:{repositoryId:'123',canonicalUrl:'https://github.com/Fixture/Renamed',fullName:'Fixture/Renamed',description:'Plain <script>window.repositoryXss=true</script>',language:null,stars:42,pushedAt:null,fork:true,archived:true},checkedAt:status==='inaccessible'||status==='identity_mismatch'?null:status==='stale'?'2026-12-14T00:00:00Z':'2026-12-15T00:00:00Z',nextRefreshAt:'2026-12-16T00:00:00Z',refreshAllowed:false,refreshPending:false};}
 test('feed never requests metadata; detail shows canonical facts and accessible labels',async({page,context})=>{
  const fixture=await setupProjects(context,false);fixture.rows.set(row.projectId,row);fixture.metadata.set(row.projectId,metadata());
- await page.goto('/');await expect(page.getByRole('link',{name:row.title,exact:true})).toBeVisible();expect(fixture.repositoryRequests).toHaveLength(0);expect(fixture.repositoryReads).toBe(0);
+ await page.goto('/');await expect(page.getByRole('link',{name:row.title,exact:true})).toBeVisible();await expect(page.getByRole('link',{name:/42 GitHub stars · Star on GitHub/})).toHaveAttribute('href','https://github.com/Fixture/Renamed');expect(fixture.repositoryRequests).toHaveLength(0);expect(fixture.repositoryReads).toBe(0);
  for(const width of [320,390,1440]){
   await page.setViewportSize({width,height:900});await page.goto('/p/'+row.projectId);
   await expect(page.getByRole('heading',{name:'Repository',exact:true})).toBeVisible();await expect(page.getByRole('link',{name:'View on GitHub',exact:true})).toHaveAttribute('href','https://github.com/Fixture/Renamed');
@@ -79,4 +79,15 @@ test('a failed pending-cache read stops progress, retains facts and permits meta
  await expect(page.getByRole('button',{name:'Retry metadata',exact:true})).toBeVisible();await expect(page.getByText('Checking GitHub…',{exact:true})).toHaveCount(0);await expect(page.getByText('42',{exact:true})).toBeVisible();
  await page.unroute(path);fixture.metadata.set(row.projectId,{...metadata('stale'),refreshAllowed:true});await page.getByRole('button',{name:'Retry metadata',exact:true}).click();await expect(page.getByRole('button',{name:'Refresh repository',exact:true})).toBeVisible();expect(fixture.repositoryRequests).toHaveLength(0);
  fixture.metadata.set(row.projectId,metadata('inaccessible'));await page.evaluate(()=>window.dispatchEvent(new Event('focus')));await expect(page.getByText(/Repository unavailable\. Its link/)).toBeVisible();expect(fixture.repositoryRequests).toHaveLength(0);await expect(page.getByRole('link',{name:'View on GitHub',exact:true})).toHaveCount(0);
+});
+
+test('feed stars retain zero and stale provenance while suppressed metadata has no GitHub link', async ({page,context}) => {
+ const fixture=await setupProjects(context,false);fixture.rows.set(row.projectId,row);
+ const value=metadata('stale');if(!value.snapshot)throw new Error('Missing fixture snapshot.');
+ fixture.metadata.set(row.projectId,{...value,snapshot:{...value.snapshot,stars:0}});
+ await page.goto('/');await expect(page.getByRole('link',{name:/0 GitHub stars · Star on GitHub/})).toBeVisible();await expect(page.getByText(/Stale · checked/)).toBeVisible();
+ expect(fixture.repositoryReads).toBe(0);expect(fixture.repositoryRequests).toHaveLength(0);
+ fixture.metadata.set(row.projectId,metadata('identity_mismatch'));await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+ await expect(page.getByRole('link',{name:/Star on GitHub/})).toHaveCount(0);
+ await expect(page.getByRole('link',{name:/View on GitHub/})).toHaveCount(0);
 });

@@ -1,4 +1,7 @@
 import { parseInbox, parseUnread } from '../inbox/contracts';
+import { parseBoard } from '../rankings/contracts';
+import { parseMakers } from '../rankings/makers';
+import { parseRecognition } from '../recognition/contracts';
 import { CommentError, commentError, parseCommentPage, parseCommentResult } from '../comments/contracts';
 import { parseEngagement } from '../engagement/contracts';
 import { parseRepositoryView } from '../repositories/contracts';
@@ -42,6 +45,9 @@ export function createProjectGateway({ origin, key, token, browser }: GatewayOpt
     return value;
   }
   return {
+    rankings: async (input, signal) => parseBoard(await rpc('get_project_rankings', { input }, signal), input),
+    makers: async (input, signal) => parseMakers(await rpc('get_maker_rankings', { input }, signal), input),
+    recognition: async (githubId, page, signal, owner) => parseRecognition(await rpc('get_maker_recognition', { input: { githubId, page } }, signal, owner), githubId, page, owner),
     unread: async signal => parseUnread(await rpc('get_inbox_unread',{},signal,true)),
     inbox: async (cursor,signal) => parseInbox(await rpc('list_inbox',{input:{cursor}},signal,true)),
     markRead: async (id,signal) => { if (!projectId(id) || await rpc('mark_notice_read',{notice_id:id},signal,true) !== true) throw new ProjectError('unavailable'); },
@@ -162,8 +168,13 @@ export function createProjectGateway({ origin, key, token, browser }: GatewayOpt
               finish(new ProjectError('unavailable'));
             }
           }
-          else
-            finish(new ProjectError(xhr.status === 400 ? 'validation' : xhr.status === 403 ? 'denied' : xhr.status === 409 ? 'conflict' : 'unavailable'));
+          else {
+            let value: unknown;
+            try { value = JSON.parse(xhr.responseText); }
+            catch { value = null; }
+            finish(record(value) && value['error'] === 'participation_paused' ? projectErrorCode({code:'PT503'})
+              : new ProjectError(xhr.status === 400 ? 'validation' : xhr.status === 403 ? 'denied' : xhr.status === 409 ? 'conflict' : 'unavailable'));
+          }
         };
         xhr.onerror = (): void => { finish(new ProjectError('unavailable')); };
         xhr.ontimeout = (): void => { finish(new ProjectError('unavailable')); };

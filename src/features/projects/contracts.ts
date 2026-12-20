@@ -1,3 +1,4 @@
+import { refreshOperatingStatus } from '../../lib/operating-status-event';
 export type ProjectState = 'draft' | 'published' | 'withdrawn' | 'deleted';
 export type ModeratorVisibility = 'visible' | 'hidden' | 'removed';
 export interface ProjectFields {
@@ -30,7 +31,7 @@ export interface OwnedProject extends ProjectFields {
   readonly visibility: ModeratorVisibility;
   readonly firstPublishedAt: string | null;
 }
-export type ProjectErrorKind = 'validation' | 'conflict' | 'denied' | 'duplicate' | 'verification' | 'repository_identity' | 'unavailable';
+export type ProjectErrorKind = 'paused' | 'validation' | 'conflict' | 'denied' | 'duplicate' | 'verification' | 'repository_identity' | 'unavailable';
 export class ProjectError extends Error {
   constructor(readonly kind: ProjectErrorKind) { super(`Project ${kind}.`); this.name = 'ProjectError'; }
 }
@@ -117,6 +118,7 @@ export function parseProjectMutation(value: unknown): ProjectMutation {
 export function projectErrorCode(value: unknown): ProjectError {
   if(record(value)&&value['code']==='P0409')return new ProjectError('repository_identity');
   const code = record(value) ? value['code'] : null;
+  if (code === 'PT503') { refreshOperatingStatus(); return new ProjectError('paused'); }
   return new ProjectError(code === '40001' ? 'conflict' : code === '23505' ? 'duplicate' : code === '42501' ? 'denied'
     : code === '22023' ? 'validation' : code === '55000' ? 'verification' : 'unavailable');
 }

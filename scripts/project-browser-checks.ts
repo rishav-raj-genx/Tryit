@@ -1,4 +1,8 @@
+import { runOperatingBrowserChecks } from './operating-browser-checks.ts';
+import { runModerationRankingBrowserChecks } from './moderation-rankings-browser-checks.ts';
 import {runPrivacyBrowserChecks} from './privacy-browser-checks.ts';
+import { runRankingBrowserChecks } from './ranking-browser-checks.ts';
+import { runRecognitionBrowserChecks } from './recognition-browser-checks.ts';
 import {runModerationBrowserChecks} from './moderation-browser-checks.ts';
 import {runReportBrowserChecks} from './report-browser-checks.ts';
 import { communityRpc, readCommunityFacts, type CommunityFacts } from './community-evidence.ts';
@@ -30,7 +34,7 @@ export async function runProjectBrowserChecks(options: BrowserChecksOptions): Pr
   const commentInputs: string[] = [];
   const engagementInputs: string[] = [];
   const execute = promisify(execFile);
-  await execute('pnpm', ['exec', 'vite', 'build'], { cwd: options.root, env: { ...process.env, VITE_SUPABASE_URL: origin, VITE_SUPABASE_PUBLISHABLE_KEY: 'synthetic-public-test-key' } });
+  await execute('pnpm', ['exec', 'vite', 'build', '--mode', 'e2e'], { cwd: options.root, env: { ...process.env, VITE_SUPABASE_URL: origin, VITE_SUPABASE_PUBLISHABLE_KEY: 'synthetic-public-test-key' } });
   const server = spawn(process.execPath, ['scripts/serve-pages.ts'], { cwd: options.root, stdio: 'ignore' });
   const definition = options.sql("select pg_get_functiondef('private.verify_project_repository(text,text,uuid,integer)'::regprocedure);");
   const browser = await chromium.launch();
@@ -86,7 +90,7 @@ export async function runProjectBrowserChecks(options: BrowserChecksOptions): Pr
         if(url.pathname.endsWith('/get_own_project')&&faults.failOwnRead){faults.failOwnRead=false;await route.abort('failed');return;}
         if(url.pathname.endsWith('/process-image')){faults.uploadStarted?.();if(faults.uploadWait)await faults.uploadWait;}
         const response = await route.fetch({ url: destination, ...(url.pathname.endsWith('/safety-report')?{headers:{...request.headers(),'x-real-ip':'127.0.0.1'}}:{}) });
-        if(response.ok()&&['/get_inbox_unread','/list_inbox','/mark_notice_read','/get_comment_thread'].some(path=>url.pathname.endsWith(path))&&!response.headers()['cache-control']?.includes('no-store'))throw new Error('Community pointer response was cacheable.');
+        if(response.ok()&&['/get_inbox_unread','/list_inbox','/mark_notice_read','/get_comment_thread','/get_project_rankings'].some(path=>url.pathname.endsWith(path))&&!response.headers()['cache-control']?.includes('no-store'))throw new Error('Public ranking or community pointer response was cacheable.');
         if(url.pathname.endsWith('/mutate_comment')){commentInputs.push(request.postData()??'');if(loseCommentReply&&response.ok()){loseCommentReply=false;await route.abort('failed');return;}}
         if(url.pathname.endsWith('/set_project_vote')&&context===peer){engagementInputs.push(request.postData()??'');if(loseEngagementVote&&response.ok()){loseEngagementVote=false;await route.abort('failed');return;}}
         if(url.pathname.endsWith('/get_project_repository')||url.pathname.endsWith('/repository-metadata')){const body:unknown=await response.json();repositoryTrace.push({path:url.pathname,page:request.frame().page().url(),status:response.status(),outcome:isRecord(body)?body['status']??body['error']:null});}
@@ -304,6 +308,9 @@ export async function runProjectBrowserChecks(options: BrowserChecksOptions): Pr
     process.stdout.write('E5 Product: Nisha/peer sessions, direct self-vote and forged/cross-account inbox denials, repeated reply mention/double-submit dedup and raw fact/UI/date/wording reconciliations passed.\n');
     await runReportBrowserChecks({sql:options.sql,owner:page,peer:visitor,peerContext:peer,guestContext:guest,project:id,ownerId:options.owner,peerToken:options.peerToken,ownerToken:options.token});
     await runModerationBrowserChecks({sql:options.sql,ownerContext:owner,peerContext:peer,ownerId:options.owner,peerId:options.peerId,ownerToken:options.token,peerToken:options.peerToken,project:id});
+    await runRankingBrowserChecks({ guest, project: id, voter: options.peerId, sql: options.sql });
+    await runRecognitionBrowserChecks({ guest, owner, ownerId: options.owner, ownerToken: options.token, peerId: options.peerId, peerToken: options.peerToken, githubId: options.githubId, sql: options.sql });
+    await runModerationRankingBrowserChecks({ guest, owner, peer, ownerId: options.owner, peerId: options.peerId, peerToken: options.peerToken, githubId: options.githubId, sql: options.sql });
     await visitor.bringToFront();
     const evidence = '/tmp/tryit-3e-evidence';
     mkdirSync(evidence, { recursive: true });
@@ -369,6 +376,7 @@ export async function runProjectBrowserChecks(options: BrowserChecksOptions): Pr
     writeFileSync('/tmp/tryit-4c-evidence/native-repository-trace.json',JSON.stringify(repositoryTrace,null,2));
     writeFileSync('/tmp/tryit-4d-evidence/native-project-proof.json',JSON.stringify({fakeBrowserVerificationDenied:true,offlineDraftPreserved:true,offlineFeedIsolated:true,quotaDraftPreserved:true,quotaCooldownNoFetch:true,quotaRecovery:true,sameIdRename:true,sameIdTransfer:true,trustedProjectPublication:true,ownerDraftIsolation:true,currentRevision:true,detailRefresh:true,privacyReplays:4,identityReviewSticky:true,reassignedLinkWithheld:true,firstPublicationPreserved:true},null,2));
     writeFileSync(evidence+'/native-http-counts.json',JSON.stringify(counts,null,2));
+    await runOperatingBrowserChecks({owner,ownerToken:options.token,sql:options.sql});
     await runPrivacyBrowserChecks({owner,peer,ownerId:options.owner,peerId:options.peerId,ownerToken:options.token,peerToken:options.peerToken,githubId:options.githubId,project:repositoryTarget,sql:options.sql,cleanupMedia:options.cleanupMedia});
     process.stdout.write('Native Chromium journey: real draft/save, peer isolation, checked image upload/sign/read, forged browser verification denied then real local Edge/SQL publish, title/tag feed/detail/back, withdrawal on feed/profile/permalink passed. HTTP request counts: ' + JSON.stringify(counts) + '\n');
   }

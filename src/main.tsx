@@ -14,7 +14,7 @@ if (!root) {
 
 const services = createBrowserServices(window);
 
-const router=createBrowserRouter([{path:'*',errorElement:<PageRecovery/>,element:<App auth={services.auth} profiles={services.profiles} account={services.account} projects={services.projects} reports={services.reports}/>}]);
+const router=createBrowserRouter([{path:'*',errorElement:<PageRecovery/>,element:<App auth={services.auth} profiles={services.profiles} account={services.account} projects={services.projects} reports={services.reports} operations={services.operations}/>}]);
 
 createRoot(root).render(
   <StrictMode>

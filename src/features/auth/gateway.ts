@@ -1,3 +1,4 @@
+import { createOperatingGateway, type OperatingGateway } from '../operations/contracts';
 import {createReportGateway,type ReportGateway} from '../reports/gateway';
 import { createProjectGateway } from '../projects/gateway';
 import type { ProjectGateway } from '../projects/queries';
@@ -36,7 +37,7 @@ export function authStorage(local: Storage, tab: Storage): SupportedStorage {
     removeItem: (key: string) => { (key.endsWith('-code-verifier') ? tab : local).removeItem(key); },
   };
 }
-export function createGateway(origin: string, key: string, browser: Window): AuthGateway & ProfileGateway & AccountGateway & {readonly projects:ProjectGateway;readonly reports:ReportGateway} {
+export function createGateway(origin: string, key: string, browser: Window): AuthGateway & ProfileGateway & AccountGateway & {readonly projects:ProjectGateway;readonly reports:ReportGateway;readonly operations:OperatingGateway} {
   const authUrl = new URL(origin);
   if (authUrl.origin !== origin || (origin !== 'http://127.0.0.1:54321' && !/^https:\/\/[a-z0-9]{20}\.supabase\.co$/.test(origin))) {
     throw new Error('Invalid Auth configuration.');
@@ -60,6 +61,7 @@ export function createGateway(origin: string, key: string, browser: Window): Aut
   const projects=createProjectGateway({origin,key,browser,token:async()=>{const{data,error}=await client.getSession();return error?null:data.session?.access_token??null;}});
   return {
     projects,
+    operations:createOperatingGateway({origin,key,browser}),
     reports:createReportGateway({origin,key,browser,token:async()=>{const{data,error}=await client.getSession();return error?null:data.session?.access_token??null;}}),
     privacy: async (signal) => parsePrivacy(await profileRpc('get_account_privacy', {}, signal)),
     requests: async (signal) => parseRequests(await profileRpc('get_account_requests', {}, signal)),
@@ -144,7 +146,7 @@ export function createGateway(origin: string, key: string, browser: Window): Aut
     },
   };
 }
-interface BrowserServices { readonly auth: AuthController; readonly profiles: ProfileGateway | null; readonly account: AccountGateway | null; readonly projects:ProjectGateway|null;readonly reports:ReportGateway|null }
+interface BrowserServices { readonly auth: AuthController; readonly profiles: ProfileGateway | null; readonly account: AccountGateway | null; readonly projects:ProjectGateway|null;readonly reports:ReportGateway|null;readonly operations:OperatingGateway|null }
 
 export function createBrowserServices(browser: Window): BrowserServices {
   const environment = {
@@ -159,12 +161,12 @@ export function createBrowserServices(browser: Window): BrowserServices {
   };
   const url = import.meta.env.VITE_SUPABASE_URL as unknown;
   const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as unknown;
-  let gateway: (AuthGateway & ProfileGateway & AccountGateway & {readonly projects:ProjectGateway;readonly reports:ReportGateway}) | null = null;
+  let gateway: (AuthGateway & ProfileGateway & AccountGateway & {readonly projects:ProjectGateway;readonly reports:ReportGateway;readonly operations:OperatingGateway}) | null = null;
   if (typeof url === 'string' && url && typeof key === 'string' && key) {
     try { gateway = createGateway(url, key, browser); }
     catch { gateway = null; }
   }
   const controller = new AuthController(gateway, environment);
   controller.start(browser.location.pathname === '/auth/callback' ? new URL(browser.location.href) : null);
-  return { auth: controller, profiles: gateway, account: gateway, projects:gateway?.projects??null,reports:gateway?.reports??null };
+  return { auth: controller, profiles: gateway, account: gateway, projects:gateway?.projects??null,reports:gateway?.reports??null,operations:gateway?.operations??null };
 }

@@ -121,3 +121,15 @@ it('queues a feedback-count invalidation behind a pending vote response',async()
  h.controller.toggle();await h.controller.refresh();expect(h.gateway.engagement).not.toHaveBeenCalled();release?.();
  await vi.waitFor(()=>{expect(h.controller.snapshot().data?.feedbackContributors).toBe(2);});expect(h.controller.snapshot()).toMatchObject({on:true,busy:false});
 });
+
+it('a definitive pause clears an unaccepted vote instead of treating it as a lost acknowledgement', async () => {
+  const h=harness();await h.controller.refresh();const normal=h.gateway.setVote;
+  h.gateway.setVote=vi.fn<EngagementGateway['setVote']>().mockRejectedValueOnce(new ProjectError('paused')).mockImplementation(normal);
+  h.controller.toggle();
+  await vi.waitFor(()=>{expect(h.controller.snapshot()).toMatchObject({issue:'paused',busy:false,on:false,votes:0});});
+  await h.controller.retry();
+  expect(h.gateway.setVote).toHaveBeenCalledTimes(1);
+  h.controller.toggle();
+  await vi.waitFor(()=>{expect(h.controller.snapshot()).toMatchObject({issue:'none',busy:false,on:true,votes:1});});
+  expect(h.gateway.setVote).toHaveBeenCalledTimes(2);
+});

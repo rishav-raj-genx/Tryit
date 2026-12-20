@@ -1,30 +1,38 @@
 # Tryit
 
-Publish a project, find someone to try it and get actionable feedback. Tryit will host listings and discussion; makers host their products elsewhere.
+[Open the live demo](https://tryit-staging-iccvlh.pages.dev/)
 
-**Current status:** Phase6 / **6E, G6 and E6 PASS locally**. Report/removal/private notice/review/restoration, direct takedown, current admin authority, independent restrictions, media expiry and restricted account closure pass. Repaired maker-profile refresh on visibility return and strengthened cache/API and concurrent decision checks. **375 units, 1006 SQL assertions and 264 browser cases** pass, plus full native integration. Cold bootstrap, fresh evidence setup and feed-return focus are repaired; current checks are linked in STATE. Hosted/legal/release gates remain open. See [P6 closeout](docs/audits/P6.md#phase6-closeout) and [STATE](STATE.md).
+Tryit is a place to share software projects and get feedback from people who try them. Browse recent projects, search by name or technology, and open a maker’s live demo or GitHub repository. Sign in with GitHub to publish a project, leave feedback, reply to mentions or upvote.
 
-- [Build guide and Run rules](prompts.md#run-rules): product contracts, phase prompts and evaluations.
-- [Implementation plan](plan.md): planned architecture, permissions, migrations, requirement traces, acceptance/recovery gates and all remaining prompts.
-- [Operations and feasibility](docs/operations.md): dated provider research, parent reuse, open proofs and account/launch dependencies.
-- [Current handoff](STATE.md) and [Phase 0 audit](docs/audits/P0.md): observed evidence, unresolved risks and exact next prompt.
+## Features
 
-Target launch: **15 January 2027, India time**, conditional on release evidence and authorization. Budget: **₹0 setup and recurring**. The local shell uses React, strict TypeScript, Vite and pnpm. A local synthetic Supabase database is configured. Cloudflare Pages and hosted Supabase remain unconfigured.
+- Save private drafts and publish listings with a demo link, repository and up to three screenshots.
+- See cached GitHub stars and follow the repository link to star it on GitHub.
+- Track replies and mentions in the inbox. Explore project and maker rankings.
+- Report content for moderator review.
 
-Public browsing is implemented against the local repository contract. Members and admins sign in only with GitHub, which creates the account directly. Members can choose a non-unique display name; profiles show their current GitHub username and stable GitHub account ID. No email/phone collection, separate handle, required onboarding or product age gate. No payments, product hosting, campus features or automatic GitHub stars. Actual provider eligibility, remaining identity/content retention and live proofs remain gated in operations.
+The demo redirects to a shared staging environment. Please use local fixtures for automated tests. The app uses GitHub as its only sign-in provider. Account recovery goes through GitHub.
 
-## Local web shell
+## Local development
 
-Use Node **24.24.0** (`.node-version`) and pnpm **11.24.0** (`packageManager`). With fnm installed:
+Use Node.js 24.24.0 and pnpm 11.24.0.
 
 ```sh
-fnm use 24.24.0
 pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-Open `http://127.0.0.1:5173`. `pnpm typecheck` checks both browser and Vite configuration types. `pnpm build` typechecks and creates `dist/`; `pnpm preview` serves it at `http://127.0.0.1:4173`. Both servers use strict ports and loopback only. Production runtime notices are included in `dist/THIRD_PARTY_NOTICES.txt`.
+Open [localhost](http://127.0.0.1:5173). Without configuration, the UI starts with data and publishing unavailable. For a connected build, copy `.env.example` to `.env.local` and set both `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for your own backend. Never use a service key in the browser.
 
-The configured app reads public projects, detail and maker profiles; Publish opens private saved projects and drafts. No sample projects or invented metrics ship. The unconfigured build reports unavailable data and publishing. `pnpm check` runs lint, types, units, build and a private-material signature scan. `pnpm e2e` adds built-output keyboard/mobile, route, cache and CSP checks across three browsers. See [foundation setup](docs/foundation.md) for local env examples, dedicated runtime prerequisites, `db:prepare`/`db:start`/`db:test`, generated types, recovery and CI boundaries. DB resets reject unknown or linked targets. The test DB contains synthetic fixtures only; never put real data there.
+The backend requires the [database migrations](supabase/migrations), [Edge Functions](supabase/functions), private screenshot storage, GitHub OAuth and an allowed application origin. The [local database harness](supabase/README.md) is for isolated tests.
 
-**Next: 7A · Recheck moderation and freeze scoring examples.** Independently rerun direct takedown/restore before scoring. The [plan](plan.md) explicitly requires7E to recheck every-period project/maker leaderboards, history, profile badges/tiers and award replacement after report-led and direct actions, independent restrictions and closure. [Privacy/review contract](docs/privacy-retention.md) retains unresolved legal/contact/provider gates.
+## Checks
+
+```sh
+pnpm check
+pnpm exec playwright install chromium
+pnpm e2e --project=chromium
+pnpm check
+```
+
+The browser tests use synthetic data and port 4173. The final check rebuilds the normal app and scans the output. Use `pnpm preview` to inspect that build after the tests finish.

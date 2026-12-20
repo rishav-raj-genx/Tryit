@@ -43,3 +43,12 @@ it('requires bounded plain-text alt and UUID/revision fields without ownership/s
  expect(parseScreenshotInput(input).alt).toBe('é');
  for (const value of [{ ...input, alt: '' }, { ...input, alt: 'a'.repeat(201) }, { ...input, alt: 'b\u202e' }, { ...input, ownerId: input.projectId }, { ...input, expectedRevision: 0.5 }, { ...input, expiresIn: 3600 }]) expect(() => parseScreenshotInput(value)).toThrow();
 });
+
+it('keeps the server pixel ceiling while permitting bounded browser preparation', () => {
+ const retina = imageFixture('png', 2940, 1912);
+ expect(() => inspectImage(retina.bytes, retina.mime)).toThrow();
+ expect(inspectImage(retina.bytes, retina.mime, 16_000_000).width).toBe(2940);
+ expect(() => inspectImage(retina.bytes, retina.mime, 16_000_001)).toThrow();
+ const animated = appendPngChunk(retina.bytes, 'acTL', new Uint8Array(8));
+ expect(() => inspectImage(animated, retina.mime, 16_000_000)).toThrow();
+});

@@ -19,9 +19,10 @@ test('keyboard, responsive empty/search state and working routes', async ({ page
     await expect(page.getByRole('heading', { name: 'No projects yet' })).toBeVisible();
     await expect(input).toBeFocused();
     await page.goBack(); await expect(input).toHaveValue('Orbit');
-    await page.getByRole('navigation').getByRole('link', { name: 'About' }).click();
+    if (width <= 600) await page.getByRole('button', { name: 'Menu', exact: true }).click();
+    await page.getByRole('navigation', { name: 'More navigation' }).getByRole('link', { name: 'Help', exact: true }).click();
     await expect(page.getByRole('main')).toBeFocused();
-    await page.reload(); await expect(page).toHaveTitle('About · Tryit');
+    await page.reload(); await expect(page).toHaveTitle('Help · Tryit');
     await page.goto('/not-a-page');
     await page.getByRole('link', { name: 'Back to projects' }).click();
     await expect(page.getByRole('heading', { name: 'Projects', exact: true })).toBeVisible();

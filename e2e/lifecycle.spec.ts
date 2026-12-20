@@ -38,7 +38,7 @@ test('suspended account keeps privacy and private safety/review access without p
   const fixture=await setup(context,'suspended');await page.goto('/settings');const main=page.getByRole('main');
   await expect(page.getByRole('region',{name:'Your account',exact:true})).toContainText('suspended');await expect(main.getByRole('textbox',{name:'Display name',exact:true})).toHaveCount(0);
   await main.getByRole('button',{name:'Show my account data'}).click();await expect(main.getByText(githubId,{exact:true})).toBeVisible();expect(await main.innerText()).not.toContain('synthetic-private');
-  await page.getByRole('navigation',{name:'Main navigation'}).getByRole('link',{name:'Help',exact:true}).click();
+  await page.getByRole('navigation',{name:'More navigation'}).getByRole('link',{name:'Help',exact:true}).click();
   await expect(main.getByRole('link',{name:'GitHub account recovery guide'})).toHaveAttribute('href',/docs.github.com/);
   await main.getByLabel('Request category').selectOption('urgent_safety');await main.getByLabel('Account request note').fill('Synthetic restricted safety review');
   await main.getByRole('button',{name:'Record account request'}).click();await expect(main.getByRole('status')).toContainText('recorded');
@@ -51,7 +51,7 @@ test('suspended account keeps privacy and private safety/review access without p
 });
 test('confirmed closure clears private UI/storage and signs out another open tab',async({page,context})=>{
   const fixture=await setup(context,'active');await page.goto('/settings');await expect(page.getByRole('textbox',{name:'Display name',exact:true})).toBeVisible();
-  const second=await context.newPage();await second.goto('/');await expect(second.getByText(`GitHub ID ${githubId}`,{exact:true})).toBeVisible();
+  const second=await context.newPage();await second.goto('/profile');await expect(second.getByText(`GitHub ID ${githubId}`,{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Close account',exact:true}).click();const confirm=page.getByRole('button',{name:'Permanently close account'});await expect(confirm).toBeDisabled();
   await page.getByRole('textbox',{name:'Type CLOSE to confirm'}).fill('wrong');await expect(confirm).toBeDisabled();expect(fixture.closures).toBe(0);
   await page.getByRole('textbox',{name:'Type CLOSE to confirm'}).fill('CLOSE');await confirm.click();

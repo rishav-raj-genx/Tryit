@@ -31,3 +31,12 @@ describe('untrusted project projections and return navigation', () => {
     expect(feedDestination({ fromFeed: '/u/900000000000001?q=fixture' })).toBe('/u/900000000000001?q=fixture');
   });
 });
+
+it('accepts additive cached stars, keeps zero distinct from unavailable and rejects unsafe summaries', () => {
+ const summary = {stars: 0, canonicalUrl: 'https://github.com/fixture/repo', checkedAt: '2026-12-16T00:00:00Z', stale: false};
+ expect(parseListed({...project, repositorySummary:summary}).repositorySummary?.stars).toBe(0);
+ expect(parseListed(project).repositorySummary).toBeNull();
+ expect(() => parseListed({...project, repositorySummary:{...summary, stars:-1}})).toThrow();
+ expect(() => parseListed({...project, repositorySummary:{...summary, canonicalUrl:'https://evil.example/repo'}})).toThrow();
+ expect(() => parseListed({...project, repositoryUrl:'', repositorySummary:summary})).toThrow();
+});

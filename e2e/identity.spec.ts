@@ -58,10 +58,12 @@ async function provider(context: BrowserContext): Promise<ProviderFixture> {
 test('GitHub PKCE resumes the task with visible trusted identity and private-safe sign-out', async ({ page, context }) => {
   const fixture = await provider(context);
   await page.goto('/?q=Orbit');
+  await page.getByRole('link', { name: 'Sign in', exact: true }).click();
   await page.getByRole('button', { name: 'Continue with GitHub' }).click();
   await expect(page).toHaveURL(new RegExp(`${origin}/auth/v1/authorize`));
   await page.goto('/auth/callback?code=synthetic-code');
   await expect(page).toHaveURL('http://127.0.0.1:4173/?q=Orbit');
+  await page.goto('/profile');
   await expect(page.getByText('GitHub ID 900000000000001', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: '@fixture-maker-a' })).toHaveAttribute('href', 'https://github.com/fixture-maker-a');
   await expect(page.getByText('Shared fixture name', { exact: true })).toBeVisible();
@@ -85,6 +87,7 @@ test('GitHub PKCE resumes the task with visible trusted identity and private-saf
     await page.setViewportSize({ width, height: 900 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
+  if (await page.getByRole('button', { name: 'Menu', exact: true }).isVisible()) await page.getByRole('button', { name: 'Menu', exact: true }).click();
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Continue with GitHub' })).toBeEnabled();
   await expect(page.getByText('GitHub ID 900000000000001', { exact: true })).toHaveCount(0);
@@ -97,7 +100,7 @@ test('GitHub PKCE resumes the task with visible trusted identity and private-saf
 
 test('cancellation and rejected PKCE returns remove parameters and allow a clean retry', async ({ page, context }) => {
   const fixture = await provider(context);
-  await page.goto('/'); await page.getByRole('button', { name: 'Continue with GitHub' }).click();
+  await page.goto('/sign-in'); await page.getByRole('button', { name: 'Continue with GitHub' }).click();
   await expect(page).toHaveURL(new RegExp(`${origin}/auth/v1/authorize`));
   await page.goto('/auth/callback?error=access_denied&error_description=synthetic-private-error');
   await expect(page.getByRole('alert')).toContainText('Please start again');
@@ -115,11 +118,13 @@ test('two tabs keep independent PKCE verifiers and use the same trusted profile'
   const fixture = await provider(context);
   const second = await context.newPage();
   for (const tab of [page, second]) {
-    await tab.goto('/'); await tab.getByRole('button', { name: 'Continue with GitHub' }).click();
+    await tab.goto('/sign-in'); await tab.getByRole('button', { name: 'Continue with GitHub' }).click();
     await expect(tab).toHaveURL(new RegExp(`${origin}/auth/v1/authorize`));
   }
   for (const tab of [page, second]) {
     await tab.goto('/auth/callback?code=synthetic-code');
+    await expect(tab.getByRole('link', { name: 'Profile', exact: true })).toBeVisible();
+    await tab.goto('/profile');
     await expect(tab.getByText('GitHub ID 900000000000001', { exact: true })).toBeVisible();
   }
   expect(new Set(fixture.verifiers).size).toBe(2); expect(new Set(fixture.challenges).size).toBe(2);
@@ -128,4 +133,31 @@ test('two tabs keep independent PKCE verifiers and use the same trusted profile'
   await expect(page.getByText('GitHub ID 900000000000001', { exact: true })).toHaveCount(0);
   await second.getByRole('button', { name: 'Sign out', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Continue with GitHub' })).toBeEnabled();
+});
+
+test('direct sign-in route survives reload and resumes only a safe original task', async ({ page, context }) => {
+  await provider(context);
+  await page.goto('/sign-in?next=%2F%3Fq%3DOrbit');
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await expect(page).toHaveTitle('Sign in · Tryit');
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  const button = page.getByRole('button', { name: 'Continue with GitHub', exact: true });
+  await expect(button).toHaveCount(1);
+  await button.focus(); await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp(`${origin}/auth/v1/authorize`));
+  await page.goto('/auth/callback?code=synthetic-code');
+  await expect(page).toHaveURL('http://127.0.0.1:4173/?q=Orbit');
+  await page.goto('/profile');
+  await expect(page.getByText('GitHub ID 900000000000001', { exact: true })).toBeVisible();
+});
+
+test('sign-in route rejects an external task return', async ({ page, context }) => {
+  await provider(context);
+  await page.goto('/sign-in?next=%2F%2Fevil.invalid');
+  await expect(page.getByRole('heading', { name: 'Sign in', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Continue with GitHub', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`${origin}/auth/v1/authorize`));
+  await page.goto('/auth/callback?code=synthetic-code');
+  await expect(page).toHaveURL('http://127.0.0.1:4173/');
 });

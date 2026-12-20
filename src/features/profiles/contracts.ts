@@ -1,3 +1,4 @@
+import { refreshOperatingStatus } from '../../lib/operating-status-event';
 import { parseAccount, type PublicProfile } from '../auth/contracts';
 
 export interface EditableProfile {
@@ -13,7 +14,7 @@ export interface ProfileGateway {
   readonly ownProfile: (signal: AbortSignal) => Promise<EditableProfile>;
   readonly updateName: (input: DisplayNameUpdate, signal: AbortSignal) => Promise<EditableProfile>;
 }
-export type ProfileErrorKind = 'validation' | 'conflict' | 'denied' | 'unavailable';
+export type ProfileErrorKind = 'paused' | 'validation' | 'conflict' | 'denied' | 'unavailable';
 export class ProfileError extends Error {
   constructor(readonly kind: ProfileErrorKind) { super(`Profile ${kind}.`); this.name = 'ProfileError'; }
 }
@@ -37,5 +38,6 @@ export function parseEditableProfile(value: unknown): EditableProfile {
 }
 export function profileErrorCode(value: unknown): ProfileError {
   const code = typeof value === 'object' && value !== null && 'code' in value ? value.code : null;
+  if (code === 'PT503') { refreshOperatingStatus(); return new ProfileError('paused'); }
   return new ProfileError(code === '40001' ? 'conflict' : code === '22023' ? 'validation' : code === '42501' ? 'denied' : 'unavailable');
 }

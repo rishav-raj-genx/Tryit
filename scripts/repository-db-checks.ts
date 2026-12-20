@@ -16,7 +16,7 @@ export async function runRepositoryChecks(options: MediaRuntimeOptions): Promise
   mkdirSync(directory,{recursive:true});
   writeFileSync(marker,'{"purpose":"tryit-repository-runtime"}\n');
   const shared=join(directory,'functions/_shared');mkdirSync(shared,{recursive:true});mkdirSync(join(directory,'functions/repository-metadata'),{recursive:true});
-  for(const name of ['repository-contracts.ts','repository-handler.ts','repository-provider.ts','media-contracts.ts'])cpSync(join(options.root,'supabase/functions/_shared',name),join(shared,name));
+  for(const name of ['repository-contracts.ts','repository-handler.ts','repository-provider.ts','media-contracts.ts','service-headers.ts'])cpSync(join(options.root,'supabase/functions/_shared',name),join(shared,name));
   cpSync(join(options.root,'supabase/functions/repository-metadata/index.ts'),join(directory,'functions/repository-metadata/index.ts'));
   mkdirSync(join(directory,'fixtures/function'),{recursive:true});mkdirSync(join(directory,'fixtures/provider'),{recursive:true});mkdirSync(join(directory,'main'),{recursive:true});
   const fixture=readFileSync(join(options.root,'scripts/fixtures/repository-function.ts'),'utf8').replace('../../supabase/functions/','../../functions/');

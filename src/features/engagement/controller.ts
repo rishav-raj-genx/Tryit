@@ -1,6 +1,6 @@
 import { ProjectError } from '../projects/contracts';
 import type { Engagement, EngagementGateway, VoteInput } from './contracts';
-export type VoteIssue = 'none' | 'load' | 'conflict' | 'uncertain' | 'denied';
+export type VoteIssue = 'paused' | 'none' | 'load' | 'conflict' | 'uncertain' | 'denied';
 export interface VoteState { readonly data: Engagement | null; readonly on: boolean; readonly votes: number | null; readonly busy: boolean; readonly issue: VoteIssue }
 interface ControllerOptions { readonly projectId: string; readonly member: boolean; readonly gateway: EngagementGateway; readonly requestId: () => string }
 export class VoteController {
@@ -66,9 +66,9 @@ export class VoteController {
       this.publish({ ...this.state, busy: false });
       if (this.refreshQueued) await this.refresh();
     } catch (error: unknown) {
-      const definitive = error instanceof ProjectError && (error.kind === 'conflict' || error.kind === 'denied' || error.kind === 'validation');
+      const definitive = error instanceof ProjectError && (error.kind === 'conflict' || error.kind === 'denied' || error.kind === 'validation' || error.kind === 'paused');
       if (definitive) this.pending = null;
-      const issue: VoteIssue = error instanceof ProjectError && error.kind === 'denied' ? 'denied' : definitive ? 'conflict' : 'uncertain';
+      const issue: VoteIssue = error instanceof ProjectError && error.kind === 'paused' ? 'paused' : error instanceof ProjectError && error.kind === 'denied' ? 'denied' : definitive ? 'conflict' : 'uncertain';
       try { const data = await this.read(); this.settled(data, issue); }
       catch { this.publish({ data: null, on: false, votes: null, busy: false, issue }); }
     }
