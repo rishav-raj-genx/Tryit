@@ -160,13 +160,13 @@ export async function runProjectBrowserChecks(options: BrowserChecksOptions): Pr
     const rate=await fetch('http://127.0.0.1:54329/__mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({path:'/repos/fixture/browser-journey',mode:'rate'})});if(!rate.ok)throw new Error('Quota fixture failed.');
     await page.getByRole('button',{name:'Publish project',exact:true}).click();
     await expect.poll(()=>options.sql("select count(*) from private.repository_jobs where alias='https://github.com/fixture/browser-journey' and outcome='rate_limited';").trim()).toBe('1');
-    await expect(page.getByText(/Repository verification is unavailable/)).toBeVisible();
+    await expect(page.getByText(/GitHub verification reached its request limit/)).toBeVisible();
     if(options.sql("select state='draft' and first_published_at is null from private.projects where id='"+id+"';").trim()!=='t')throw new Error('Quota failure lost the private draft.');
     if(options.sql("select blocked_until>clock_timestamp()+interval '119 seconds' from private.repository_budget;").trim()!=='t')throw new Error('Quota recovery ignored Retry-After.');
     const quotaCount=await(await fetch('http://127.0.0.1:54329/__counts')).text();
     const retryRequests=counts['/functions/v1/repository-metadata']??0;
     await page.getByRole('button',{name:'Publish project',exact:true}).click();
-    await expect.poll(()=>counts['/functions/v1/repository-metadata']??0).toBe(retryRequests+1);await expect(page.getByRole('button',{name:'Publish project',exact:true})).toBeEnabled();await expect(page.getByText(/Repository verification is unavailable/)).toBeVisible();
+    await expect.poll(()=>counts['/functions/v1/repository-metadata']??0).toBe(retryRequests+1);await expect(page.getByRole('button',{name:'Publish project',exact:true})).toBeEnabled();await expect(page.getByText(/GitHub verification reached its request limit/)).toBeVisible();
     if(await(await fetch('http://127.0.0.1:54329/__counts')).text()!==quotaCount)throw new Error('Quota retry fetched before cooldown.');
     const publicMode=await fetch('http://127.0.0.1:54329/__mode',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({path:'/repos/fixture/browser-journey',mode:'public'})});if(!publicMode.ok)throw new Error('Recovery fixture failed.');
     options.sql("begin;update private.repository_budget set blocked_until=clock_timestamp()-interval '1 second';update private.repository_accounts set last_admitted=clock_timestamp()-interval '31 seconds';update private.repository_tickets set created_at=clock_timestamp()-interval '16 seconds';commit;");
