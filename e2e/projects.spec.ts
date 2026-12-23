@@ -254,3 +254,39 @@ test('invalid screenshot is explained before upload and does not discard the dra
   await page.getByRole('checkbox', { name: 'I confirm I have the right to share this work.' }).check();
   await expect(page.getByRole('button', { name: 'Publish project', exact: true })).toBeEnabled();
 });
+
+test('publish focuses missing fields and saves new or edited drafts before verification', async ({page, context}) => {
+  const fixture = await setupProjects(context);
+  await page.goto('/submit?new=1');
+  const publish = page.getByRole('button', {name:'Publish project', exact:true});
+  await publish.click();
+  await expect(page.getByLabel('Title', {exact:true})).toBeFocused();
+  expect(fixture.rows.size).toBe(0);
+  await fillProject(page);
+  await page.getByRole('checkbox').check();
+  await publish.click();
+  await expect(page.locator('.publication [role=alert]')).toContainText('Repository verification');
+  expect(fixture.rows.size).toBe(1);
+  fixture.verifier = true;
+  await page.getByLabel('Title', {exact:true}).fill('Updated draft');
+  await publish.click();
+  await expect(page).toHaveURL(/\/p\/[0-9a-f-]+$/);
+  expect(fixture.rows.size).toBe(1);
+  expect([...fixture.rows.values()][0]).toMatchObject({title:'Updated draft',state:'published'});
+});
+
+test('file selection explains size and alt requirements without sending invalid uploads', async ({page, context}) => {
+  const fixture = await setupProjects(context);
+  await page.goto('/submit?new=1');
+  await fillProject(page);
+  await save(page);
+  const file = page.getByLabel('Screenshot file', {exact:true});
+  for (const [size, reason] of [[0,'empty'], [2000001,'too large']] as const) {
+    await file.setInputFiles({name:'photo.png', mimeType:'image/png', buffer:Buffer.alloc(size)});
+    await expect(page.getByRole('alert')).toContainText(reason);
+  }
+  await file.setInputFiles({name:'photo.png', mimeType:'image/png', buffer:Buffer.alloc(23)});
+  await page.getByRole('button',{name:'Upload screenshot'}).click();
+  await expect(page.getByRole('alert')).toContainText('alt text');
+  expect(fixture.uploadCalls).toBe(0);
+});

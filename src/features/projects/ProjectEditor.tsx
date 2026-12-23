@@ -22,6 +22,13 @@ interface DraftForm {
   readonly liveUrl: string;
   readonly repositoryUrl: string;
 }
+function fileProblem(file: File | null): string {
+  if (!file) return '';
+  if (file.size === 0) return 'This file is empty. Choose a different screenshot.';
+  if (file.size > 2_000_000) return 'Screenshot too large. Choose a file up to 2 MB or compress it first.';
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return 'Unsupported file type. Choose a JPEG, PNG or WebP.';
+  return '';
+}
 type Errors = Partial<Record<keyof DraftForm | 'rights', string>>;
 const empty: DraftForm = { title: '', tagline: '', description: '', tags: '', liveUrl: '', repositoryUrl: '' };
 function formOf(fields: ProjectFields): DraftForm { return { title: fields.title, tagline: fields.tagline, description: fields.description, tags: fields.tags.join(', '), liveUrl: fields.liveUrl, repositoryUrl: fields.repositoryUrl }; }
@@ -47,6 +54,8 @@ function fieldsOf(form: DraftForm, full: boolean): {
 function failure(error: unknown): string {
   if (error instanceof ProjectError && error.kind === 'paused') return 'New project changes are temporarily paused. Your draft is kept; reading and removal remain available.';
   if (error instanceof ProjectError) {
+    if (error.kind === 'repository_private') return 'GitHub could not find a public repository at this URL. Check the owner, name and repository visibility.';
+    if (error.kind === 'limited') return 'GitHub verification reached its request limit. Wait before trying again.';
     if(error.kind==='repository_identity')return 'Repository identity changed. Review is required before publishing or changing this repository.';
     if (error.kind === 'verification')
       return 'Repository verification is unavailable. Your draft is saved; retry publication when the check is available.';
@@ -175,7 +184,16 @@ function PrivateEditor({ gateway, profile, verified, id }: PrivateEditorProps) {
     });
     return () => { controller.abort(); };
   }, [id, gateway]);
-  function update(key: keyof DraftForm, value: string): void { setForm(current => ({ ...current, [key]: value })); guard.setDirty(true); setPreview(false); }
+  const [publishing, setPublishing] = useState(false);
+  const [publishNotice, setPublishNotice] = useState('');
+  function validate(next: Errors): void {
+    setErrors(next);
+    setMessage('');
+    setPublishNotice('');
+    const first = Object.keys(next)[0];
+    if (first) document.getElementById('project-' + first)?.focus();
+  }
+  function update(key: keyof DraftForm, value: string): void { setPublishNotice(''); setErrors(current => ({ ...current, [key]: '' })); setForm(current => ({ ...current, [key]: value })); guard.setDirty(true); setPreview(false); }
   function start(): AbortSignal { inFlight.current?.abort(); const controller = new AbortController(); inFlight.current = controller; return controller.signal; }
   async function reload(signal: AbortSignal, replace: boolean): Promise<OwnedProject | null> {
     const [row, photos] = await Promise.all([gateway.own(localId, signal), gateway.images(localId, signal)]);
@@ -193,19 +211,22 @@ function PrivateEditor({ gateway, profile, verified, id }: PrivateEditorProps) {
     }
     return row;
   }
-  async function perform(input: ProjectMutation): Promise<void> {
+  async function perform(input: ProjectMutation, publishAfterSave = false): Promise<void> {
     if (!verified)
       return;
     const signal = start();
     setBusy(true);
     setMessage('');
+    const publishingNow = publishAfterSave || input.action === 'publish';
+    setPublishing(publishingNow);
+    setPublishNotice('');
     pending.current = input;
     try {
       if(verifiedRequest.current!==input.requestId){
         if(input.action==='publish'){await gateway.verifyRepository({projectId:input.projectId,expectedRevision:input.expectedRevision,purpose:'publish'},signal);verifiedRequest.current=input.requestId;}
         if(input.action==='save'&&saved?.firstPublishedAt&&input.fields.repositoryUrl!==saved.repositoryUrl){await gateway.verifyRepository({projectId:input.projectId,expectedRevision:input.expectedRevision,purpose:'change',url:input.fields.repositoryUrl},signal);verifiedRequest.current=input.requestId;}
       }
-      await gateway.mutate(input, signal);
+      const receipt = await gateway.mutate(input, signal);
       if (signal.aborted)
         return;
       if (input.action === 'delete' || input.action === 'withdraw') {
@@ -218,8 +239,18 @@ function PrivateEditor({ gateway, profile, verified, id }: PrivateEditorProps) {
       signal.throwIfAborted();
       if (!row)
         throw new ProjectError('unavailable');
+      if (input.action === 'publish' && (receipt.state !== 'published' || row.state !== 'published'))
+        throw new ProjectError('conflict');
       pending.current = null;
       setUncertain(false);
+      if (publishAfterSave) {
+        if (row.revision !== receipt.revision || (row.state !== 'draft' && row.state !== 'withdrawn') || !('fields' in input) || JSON.stringify(formOf(row)) !== JSON.stringify(formOf(input.fields))) {
+          setPublishNotice('Review the saved fields before publishing again.');
+          return;
+        }
+        await perform({ action: 'publish', projectId: localId, requestId: crypto.randomUUID(), expectedRevision: row.revision, rightsConfirmed: true });
+        return;
+      }
       setMessage(input.action === 'publish' ? 'Published.' : row.firstPublishedAt ? 'Changes saved.' : 'Draft saved.');
       if (input.action === 'publish') {
         allowLeave.current = true;
@@ -229,39 +260,39 @@ function PrivateEditor({ gateway, profile, verified, id }: PrivateEditorProps) {
     }
     catch (error: unknown) {
       if (!signal.aborted) {
-        setMessage(failure(error));
+        if (publishingNow) setPublishNotice(failure(error));
+        else setMessage(failure(error));
         if (error instanceof ProjectError && error.kind !== 'unavailable')
           pending.current = null;
         setUncertain(pending.current !== null);
       }
     }
     finally {
-      if (!signal.aborted)
-        setBusy(false);
+      if (!signal.aborted) { setPublishing(false); setBusy(false); }
     }
   }
   async function save(): Promise<void> {
     if (uncertain)
       return;
     const result = fieldsOf(form, saved?.firstPublishedAt !== null && saved !== null);
-    setErrors(result.errors);
+    validate(result.errors);
     if (!result.fields)
       return;
     await perform({ action: saved ? 'save' : 'create', projectId: localId, requestId: crypto.randomUUID(), expectedRevision: saved?.revision ?? 0, fields: result.fields });
   }
   function showPreview(): void {
     const result = fieldsOf(form, true);
-    setErrors(result.errors);
+    validate(result.errors);
     if (result.fields)
       setPreview(true);
   }
   async function publish(): Promise<void> {
     const checked = fieldsOf(form, true);
-    setErrors({ ...checked.errors, ...!rights ? { rights: 'Confirm that you have the right to share this work.' } : {} });
-    if (!checked.fields || !rights || !saved || uncertain || file !== null)
+    validate({ ...checked.errors, ...!rights ? { rights: 'Confirm that you have the right to share this work.' } : {} });
+    if (!checked.fields || !rights || uncertain || file !== null || images.some(image => image.status === 'pending'))
       return;
-    if (JSON.stringify(form) !== JSON.stringify(formOf(saved))) {
-      setMessage('Save your changes before publishing.');
+    if (!saved || JSON.stringify(form) !== JSON.stringify(formOf(saved))) {
+      await perform({ action: saved ? 'save' : 'create', projectId: localId, requestId: crypto.randomUUID(), expectedRevision: saved?.revision ?? 0, fields: checked.fields }, true);
       return;
     }
     await perform({ action: 'publish', projectId: localId, requestId: crypto.randomUUID(), expectedRevision: saved.revision, rightsConfirmed: true });
@@ -283,8 +314,8 @@ function PrivateEditor({ gateway, profile, verified, id }: PrivateEditorProps) {
   async function sendImage(): Promise<void> {
     if (!saved || !file || !verified)
       return;
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 2000000 || !alt.trim() || Array.from(alt.trim()).length > 200) {
-      setUploadError('Choose a JPEG, PNG or WebP up to 2 MB and add alt text of 1–200 characters.');
+    if (fileProblem(file) || !alt.trim() || Array.from(alt.trim()).length > 200) {
+      setUploadError(fileProblem(file) || 'Add screenshot alt text of 1–200 characters before uploading.');
       return;
     }
     const signal = start();
@@ -313,6 +344,7 @@ function PrivateEditor({ gateway, profile, verified, id }: PrivateEditorProps) {
         return;
       const synchronized = await refreshMedia(signal, saved);
       setFile(null);
+      if (fileInput.current) fileInput.current.value = '';
       setAlt('');
       uploadPending.current = null;
       if (synchronized) setMessage('Screenshot saved.');
@@ -321,6 +353,7 @@ function PrivateEditor({ gateway, profile, verified, id }: PrivateEditorProps) {
     catch (error: unknown) {
       if (!signal.aborted) {
         setUploadError(error instanceof ScreenshotInputError ? error.message
+          : error instanceof ProjectError && error.kind === 'limited' ? 'Uploads are busy or temporarily limited. Wait before retrying.'
           : error instanceof ProjectError && error.kind === 'paused'
           ? 'New screenshot work is paused. Your file is kept in this tab; check the saved screenshot list for earlier accepted or pending work.'
           : error instanceof ProjectError && error.kind === 'validation'
@@ -365,8 +398,8 @@ function PrivateEditor({ gateway, profile, verified, id }: PrivateEditorProps) {
   const restricted = saved !== null && saved.visibility !== 'visible';
   const checked = fieldsOf(form, true);
   const readyImages = images.filter(image => image.status === 'ready').map(image => ({ imageId: image.imageId, alt: image.alt }));
-  return <div className="project-editor"><Link className="text-link" to="/submit">← Saved projects</Link><h1>{id ? 'Edit project' : 'Publish a project'}</h1><p>{saved?.firstPublishedAt ? 'Saved edits update this listing. Publication eligibility and project identity are rechecked by the server.' : 'Save an incomplete draft privately. Complete the fields to preview and publish.'}</p>
-  {message && <p role="status" className="editor-message">{message}</p>}{restricted && <p role="alert">This project is restricted. Editing and publication are unavailable. <Link to="/help">Request review</Link>.</p>}
+  return <div className="project-editor"><Link className="text-link" to="/submit">← Saved projects</Link><h1>{id ? 'Edit project' : 'Publish a project'}</h1><p>{saved?.firstPublishedAt ? 'Saved edits update this listing. Publication eligibility and project identity are rechecked by the server.' : 'Save an incomplete draft privately. Title, tagline, description, demo URL and public GitHub repository are required to publish. Tags and screenshots are optional.'}</p>
+  {message && message !== 'Screenshot saved.' && <p role="status" className="editor-message">{message}</p>}{restricted && <p role="alert">This project is restricted. Editing and publication are unavailable. <Link to="/help">Request review</Link>.</p>}
   <form noValidate onSubmit={event => { event.preventDefault(); void save(); }}><fieldset disabled={busy || !verified || restricted}><legend className="sr-only">Project fields</legend>
     {(['title', 'tagline', 'description', 'tags', 'liveUrl', 'repositoryUrl'] as const).map(key => <div className="field" key={key}><label htmlFor={`project-${key}`}>{({ title: 'Title', tagline: 'Tagline', description: 'Description', tags: 'Tech tags', liveUrl: 'Live HTTPS URL', repositoryUrl: 'GitHub repository URL' })[key]}</label>{key === 'description' ? <textarea id={`project-${key}`} rows={7} value={form[key]} onChange={event => { update(key, event.currentTarget.value); }} aria-invalid={Boolean(errors[key])} aria-describedby={`hint-${key} error-${key}`}/> : <input id={`project-${key}`} type={key.endsWith('Url') ? 'url' : 'text'} value={form[key]} onChange={event => { update(key, event.currentTarget.value); }} aria-invalid={Boolean(errors[key])} aria-describedby={`hint-${key} error-${key}`}/>}
     <span className="field-hint" id={`hint-${key}`}>{({ title: '1–60 characters at publication', tagline: '1–120 characters at publication', description: '1–4,000 characters at publication', tags: 'Up to five tags, separated by commas', liveUrl: 'Public HTTPS demo. No credentials, query or fragment.', repositoryUrl: 'Public github.com/owner/repo URL. A link does not establish authorship.' })[key]}</span><span id={`error-${key}`} className="field-error">{errors[key]}</span></div>)}
@@ -387,9 +420,14 @@ function PrivateEditor({ gateway, profile, verified, id }: PrivateEditorProps) {
         });
       }}>Check saved version</button>}
   {remote && <section className="saved-version"><h2>Saved version · revision {remote.revision}</h2><p>{remote.title}</p><p>{remote.tagline}</p><p className="project-description">{remote.description}</p><button disabled={busy||!verified} onClick={() => { setSaved(remote); setForm(formOf(remote)); setRemote(null); setUncertain(false); pending.current = null; guard.setDirty(false); }}>Use saved version</button><button disabled={busy||!verified} onClick={() => { setSaved(remote); setRemote(null); setUncertain(false); pending.current = null; guard.setDirty(true); }}>Keep my fields with current revision</button></section>}
-  <section className="image-editor"><h2>Screenshots <span>(optional, up to three)</span></h2>{!saved ? <p>Save your draft before adding screenshots.</p> : <><ul className="image-edit-list">{images.map(image => <li key={image.imageId}>{image.status === 'ready' && <SignedImage gateway={gateway} image={image} variant="thumbnail"/>}<span>{image.alt} · {image.status}</span><button disabled={busy || !verified} onClick={() => { void removeImage(image); }}>Remove screenshot</button></li>)}</ul><fieldset disabled={busy || !verified || restricted || participationBlocked || images.length >= 3}><legend className="sr-only">Add screenshot</legend><div className="field"><label htmlFor="screenshot-file">Screenshot file</label><input ref={fileInput} id="screenshot-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { setFile(event.currentTarget.files?.[0] ?? null); guard.setDirty(true); setUploadError(''); }}/></div><div className="field"><label htmlFor="screenshot-alt">Screenshot alt text</label><input id="screenshot-alt" value={alt} onChange={event => { setAlt(event.currentTarget.value); }}/></div><p className="field-hint">JPEG, PNG or WebP, up to 2 MB and 16 megapixels. Large screenshots are resized automatically. No animation.</p><button className="button button-secondary" disabled={!file} onClick={() => { void sendImage(); }}>{uploadError ? 'Retry screenshot' : 'Upload screenshot'}</button></fieldset>{file&&<button className="text-link" disabled={busy||!verified} onClick={()=>{setFile(null);setAlt('');setUploadError('');uploadPending.current=null;if(fileInput.current)fileInput.current.value='';}}>Clear selected screenshot</button>}{uploading && <div role="status">Uploading and checking screenshot… <progress aria-label="Screenshot upload" max={100} {...progress !== null ? { value: progress } : {}}/></div>}{uploadError && <p role="alert">{uploadError}</p>}</>}</section>
+  <section className="image-editor"><h2>Screenshots <span>(optional, up to three)</span></h2>{!saved ? <p>Save your draft before adding screenshots.</p> : <><ul className="image-edit-list">{images.map(image => <li key={image.imageId}>{image.status === 'ready' && <SignedImage gateway={gateway} image={image} variant="thumbnail"/>}<span>{image.alt} · {image.status}</span><button disabled={busy || !verified} onClick={() => { void removeImage(image); }}>Remove screenshot</button></li>)}</ul><fieldset disabled={busy || !verified || restricted || participationBlocked || images.length >= 3}><legend className="sr-only">Add screenshot</legend><div className="field"><label htmlFor="screenshot-file">Screenshot file</label><input ref={fileInput} id="screenshot-file" type="file" accept="image/jpeg,image/png,image/webp" onChange={event => { const selected = event.currentTarget.files?.[0] ?? null; setFile(selected); uploadPending.current = null; guard.setDirty(true); setUploadError(fileProblem(selected)); setMessage(''); setPublishNotice(''); }}/></div><div className="field"><label htmlFor="screenshot-alt">Screenshot alt text</label><span className="field-hint">Required for uploads. Describe the screenshot in 1–200 characters.</span><input id="screenshot-alt" value={alt} onChange={event => { setAlt(event.currentTarget.value); uploadPending.current = null; setUploadError(fileProblem(file)); }}/></div><p className="field-hint">JPEG, PNG or WebP, up to 2 MB and 16 megapixels. Large screenshots are resized automatically. No animation.</p><button className="button button-secondary" disabled={!file || Boolean(fileProblem(file))} onClick={() => { void sendImage(); }}>{uploadError ? 'Retry screenshot' : 'Upload screenshot'}</button></fieldset>{file&&<button className="text-link" disabled={busy||!verified} onClick={()=>{setFile(null);setAlt('');setUploadError('');uploadPending.current=null;if(fileInput.current)fileInput.current.value='';}}>Clear selected screenshot</button>}{message === 'Screenshot saved.' && <p role="status">{message}</p>}{uploading && <div role="status">Uploading and checking screenshot… <progress aria-label="Screenshot upload" max={100} {...progress !== null ? { value: progress } : {}}/></div>}{uploadError && <p className="field-error" role="alert">{uploadError}</p>}</>}</section>
   {preview && !restricted && checked.fields && <section className="private-preview" aria-label="Private preview"><p className="eyebrow">Private preview · only you can see this</p><ProjectContent preview gateway={gateway} project={{ ...checked.fields, makerDisplayName: profile.displayName, makerGithubId: profile.githubId, makerGithubUsername: profile.githubUsername, images: readyImages }}/></section>}
-  {saved?.state!=='published'&&<section className="publication"><h2>Ready to share?</h2><label className="checkbox-label"><input type="checkbox" checked={rights} onChange={event => { setRights(event.currentTarget.checked); }} aria-invalid={Boolean(errors.rights)} aria-describedby="rights-error"/>I confirm I have the right to share this work.</label><p className="field-error" id="rights-error">{errors.rights}</p><button className="button button-primary" disabled={busy || !verified || restricted || participationBlocked || !saved || uncertain || file !== null || images.some(image => image.status === 'pending')} onClick={() => { void publish(); }}>Publish project</button>{!saved && <p>Save a draft before publishing.</p>}{file&&<p>Upload or clear the selected screenshot before publishing.</p>}</section>}
+  {saved?.state!=='published'&&<section className="publication"><h2>Ready to share?</h2><label className="checkbox-label"><input id="project-rights" type="checkbox" disabled={busy} checked={rights} onChange={event => { setRights(event.currentTarget.checked); setErrors(current => ({ ...current, rights: '' })); }} aria-invalid={Boolean(errors.rights)} aria-describedby="rights-error"/>I confirm I have the right to share this work.</label><p className="field-error" id="rights-error">{errors.rights}</p><button className="button button-primary" disabled={busy || !verified || restricted || participationBlocked || uncertain || file !== null || images.some(image => image.status === 'pending')} onClick={() => { void publish(); }}>Publish project</button>{!saved && <p>Publish saves a private draft first, then checks your public GitHub repository.</p>}
+    {publishing && <p role="status">Saving and checking GitHub before publication…</p>}
+    {publishNotice && <p className="field-error" role="alert">{publishNotice}</p>}
+    {uncertain && <p>Check the saved version or use Retry last request above before publishing again.</p>}
+    {images.some(image => image.status === 'pending') && <p role="status">A screenshot is still pending. Check the saved version or remove the pending screenshot above.</p>}
+    {file&&<p>Upload or clear the selected screenshot before publishing.</p>}</section>}
   {saved && <section className="project-lifecycle"><h2>Manage listing</h2>{saved.state === 'published' && <button className="button button-secondary" disabled={busy || !verified} onClick={() => { setConfirm('withdraw'); }}>Withdraw listing</button>}<button className="button button-secondary" disabled={busy || !verified} onClick={() => { setConfirm('delete'); }}>Delete project</button>{confirm && <div role="group" aria-label="Confirm listing change"><p>{confirm === 'delete' ? 'Deletion is permanent. Type DELETE to confirm.' : 'Withdraw this listing from public view? You can republish the same listing later.'}</p>{confirm === 'delete' && <label>Type DELETE<input value={deleteText} onChange={event => { setDeleteText(event.currentTarget.value); }}/></label>}<button disabled={busy || (confirm === 'delete' && deleteText !== 'DELETE')} onClick={() => { void perform(confirm === 'delete' ? { action: 'delete', projectId: localId, expectedRevision: saved.revision, requestId: crypto.randomUUID(), confirmation: 'DELETE' } : { action: 'withdraw', projectId: localId, expectedRevision: saved.revision, requestId: crypto.randomUUID() }); }}>Confirm {confirm === 'delete' ? 'deletion' : 'withdrawal'}</button><button onClick={() => { setConfirm(null); }}>Cancel</button></div>}</section>}
   {blocker.state === 'blocked' && <UnsavedDialog stay={() => { blocker.reset(); }} leave={() => { guard.setDirty(false); blocker.proceed(); }}/>}
   </div>;

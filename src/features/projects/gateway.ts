@@ -92,8 +92,12 @@ export function createProjectGateway({ origin, key, token, browser }: GatewayOpt
       let response:Response;
       try{response=await request(`${origin}/functions/v1/repository-metadata`,{method:'POST',cache:'no-store',headers:{apikey:key,Authorization:`Bearer ${bearer}`,'content-type':'application/json'},body:JSON.stringify(input),signal});}catch{throw new ProjectError('verification');}
       let value:unknown;try{value=await response.json();}catch{throw new ProjectError('verification');}
+      if (response.status === 429) throw new ProjectError('limited');
+      if (response.status === 401) throw new ProjectError('denied');
       if(!response.ok)throw new ProjectError(record(value)&&value['error']==='repository_identity'?'repository_identity':response.status===409?'conflict':response.status===403?'denied':'verification');
       if(!record(value))throw new ProjectError('verification');
+      if (value['status'] === 'inaccessible') throw new ProjectError('repository_private');
+      if (value['status'] === 'rate_limited') throw new ProjectError('limited');
       if(value['status']==='identity_mismatch')throw new ProjectError('repository_identity');
       if(value['status']!=='verified'&&!(input.purpose==='refresh'&&value['status']==='not_due'))throw new ProjectError('verification');
     },
@@ -173,7 +177,7 @@ export function createProjectGateway({ origin, key, token, browser }: GatewayOpt
             try { value = JSON.parse(xhr.responseText); }
             catch { value = null; }
             finish(record(value) && value['error'] === 'participation_paused' ? projectErrorCode({code:'PT503'})
-              : new ProjectError(xhr.status === 400 ? 'validation' : xhr.status === 403 ? 'denied' : xhr.status === 409 ? 'conflict' : 'unavailable'));
+              : new ProjectError(xhr.status === 429 ? 'limited' : [400, 413, 415, 422].includes(xhr.status) ? 'validation' : [401, 403].includes(xhr.status) ? 'denied' : xhr.status === 409 ? 'conflict' : 'unavailable'));
           }
         };
         xhr.onerror = (): void => { finish(new ProjectError('unavailable')); };

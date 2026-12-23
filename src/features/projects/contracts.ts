@@ -31,7 +31,7 @@ export interface OwnedProject extends ProjectFields {
   readonly visibility: ModeratorVisibility;
   readonly firstPublishedAt: string | null;
 }
-export type ProjectErrorKind = 'paused' | 'validation' | 'conflict' | 'denied' | 'duplicate' | 'verification' | 'repository_identity' | 'unavailable';
+export type ProjectErrorKind = 'paused' | 'validation' | 'conflict' | 'denied' | 'duplicate' | 'verification' | 'repository_private' | 'limited' | 'repository_identity' | 'unavailable';
 export class ProjectError extends Error {
   constructor(readonly kind: ProjectErrorKind) { super(`Project ${kind}.`); this.name = 'ProjectError'; }
 }
